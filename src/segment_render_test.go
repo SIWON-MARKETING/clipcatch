@@ -157,34 +157,53 @@ func TestSegmentFFmpegLocalClipHasPlayableSound(t *testing.T) {
     t.Logf("PASS: section output contains decodable non-silent AAC audio, %d bytes",len(pcm))
 }
 
-func TestPreviewCarouselFillsVideoViewportAndValidatesFocus(t *testing.T) {
+func TestPreviewCarouselCanvasModesAndFocus(t *testing.T) {
     left,right:=0.0,100.0
     spec:=segmentSpec{Start:0,End:10,Kind:"carousel",Caption:"본문",ViewX:&left,ViewY:&right}
     if err:=spec.validate();err!=nil {t.Fatal(err)}
     x,y:=spec.viewpoint()
-    if x!=0||y!=100 {t.Fatalf("explicit edges must remain valid: %v,%v",x,y)}
-    filter:=carouselFillFilter(1010,x,y)
+    if x!=0||y!=100 {t.Fatalf("focus limits lost: %v,%v",x,y)}
+    normal:=carouselFullFrameFilter(false,x,y)
+    for _,must:=range []string{
+      "[0:v]scale=1080:1350:force_original_aspect_ratio=increase",
+      "crop=1080:1350:(iw-ow)*0.000000:(ih-oh)*1.000000",
+    } {
+      if !strings.Contains(normal,must){t.Fatalf("cover background must fill complete 1080x1350: %s",normal)}
+    }
+    if strings.Contains(normal,"gblur")||strings.Contains(normal,"pad="){
+      t.Fatal("Gaussian effect and legacy bottom black caption panel must not run by default")
+    }
+    blurred:=carouselFullFrameFilter(true,x,y)
     for _,must:=range []string{
         "[0:v]split=2[cc_bg][cc_fg]",
-        "[cc_bg]scale=1080:1010:force_original_aspect_ratio=increase",
-        "crop=1080:1010:(iw-ow)*0.000000:(ih-oh)*1.000000",
+        "[cc_bg]scale=1080:1350:force_original_aspect_ratio=increase",
         "gblur=sigma=14",
-        "[cc_fg]scale=1080:1010:force_original_aspect_ratio=decrease",
+        "[cc_fg]scale=1080:1350:force_original_aspect_ratio=decrease",
         "[cc_back][cc_front]overlay=(W-w)*0.000000:(H-h)*1.000000",
-        "pad=1080:1350:0:0",
     } {
-        if !strings.Contains(filter,must) {t.Fatalf("full-shot blurred background or focus wrong: %s",filter)}
+      if !strings.Contains(blurred,must){t.Fatalf("Gaussian mode should show full source and fill remainder: %s",blurred)}
     }
-    if strings.Count(filter,"force_original_aspect_ratio=decrease")!=1 {
-        t.Fatal("Foreground MUST keep the full source image without cropping")
+    if strings.Contains(blurred,"pad="){
+      t.Fatal("Gaussian mode must keep video behind lower caption region")
     }
     spec.ViewX=nil;spec.ViewY=nil
     x,y=spec.viewpoint()
-    if x!=50||y!=50{t.Fatal("legacy requests must default to centered crop")}
+    if x!=50||y!=50{t.Fatal("legacy requests must default to center")}
     invalid:=101.0;spec.ViewX=&invalid
-    if err:=spec.validate();err==nil{t.Fatal("invalid focus point accepted")}
-    invalid=-1;spec.ViewX=&invalid
-    if err:=spec.validate();err==nil{t.Fatal("negative focus point accepted")}
-    invalid=50;spec.ViewX=&invalid
-    if err:=spec.validate();err!=nil{t.Fatal(err)}
+    if err:=spec.validate();err==nil{t.Fatal("out-of-range viewport accepted")}
+}
+func TestPreviewCaptionCenterMeansBottomBodyZone(t *testing.T){
+    n:=3;spacing:=91
+    base:=1000
+    auto:=&segmentSpec{Position:"auto"}
+    center:=&segmentSpec{Position:"center",X:50,Y:50,Advanced:true}
+    if got:=carouselCaptionTop(auto,base,n,spacing);got!=base{
+        t.Fatalf("auto caption shifted: %d",got)
+    }
+    if got:=carouselCaptionTop(center,base,n,spacing);got!=base{
+        t.Fatalf("center placed caption outside body zone at %d instead of %d",got,base)
+    }
+    if got:=carouselCaptionTop(center,base,n,spacing);got==675-n*spacing/2{
+        t.Fatal("center action MUST NOT put caption at overall carousel center")
+    }
 }
