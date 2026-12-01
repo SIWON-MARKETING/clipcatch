@@ -679,7 +679,9 @@ func (a *App) runReadyJob(id string) {
 		}
 	}
     a.mutateJob(id, func(j *Job) {
-        if j.StartedAt==0 {j.StartedAt=time.Now().UnixMilli()}
+        // A retry is a new attempt; don't count an earlier failed run.
+        j.StartedAt=time.Now().UnixMilli()
+        j.DurationSeconds=0
     })
 	a.runDownload(id)
 	a.saveHistory()
