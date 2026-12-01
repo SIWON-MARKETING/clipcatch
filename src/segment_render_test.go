@@ -4,6 +4,7 @@ import (
     "context"
     "encoding/json"
     "fmt"
+    "math"
     "net/http/httptest"
     "os"
     "os/exec"
@@ -250,5 +251,24 @@ func TestPreviewSectionFirstAndSafeFullFallback(t *testing.T){
     }
     if strings.Join(segmentSourceInput("source.mp4",false,62)," ")!="-i source.mp4"{
         t.Fatal("partial source must start at zero in final encode")
+    }
+}
+
+
+func TestPreviewBridgeCFontStrokeAndLayout(t *testing.T){
+    // tools/render.js in SIWON-MARKETING/kwangho-dotbogi, style C:
+    // POP weight normal, CSS -webkit-text-stroke 14px, line-height 1.1,
+    // letter-spacing -0.03em, bottom body padding 72px, max 980px.
+    x:=&segmentSpec{Start:0,End:5,Kind:"carousel",Caption:"가나다\n마바사\n아자차"}
+    if err:=x.validate();err!=nil{t.Fatal(err)}
+    size,_,top,_,err:=segmentBodyLayout(x)
+    if err!=nil{t.Fatal(err)}
+    if size!=76{t.Fatalf("Wrong Bridge C font size %d",size)}
+    height:=int(math.Ceil(3*76*1.1))
+    if top!=1350-height-72 {
+        t.Fatalf("Bridge C caption must be bottom anchored with 72px padding: got %d want %d",top,1350-height-72)
+    }
+    if carouselCaptionTop(x,top,3,int(math.Round(76*1.1)))!=top{
+        t.Fatal("Caption center must stay in bottom text region")
     }
 }
