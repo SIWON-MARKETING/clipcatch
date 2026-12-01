@@ -63,7 +63,7 @@
   const hint=$('ccwModeHint');if(hint)hint.textContent='구간을 지정하고 본문과 영상 위치를 한 화면에서 조절해.';
   const info=$('ccwPreviewEmpty');if(info)info.textContent='직접 MP4 링크면 미리보기 가능\n그 외 링크도 영상 위치는 출력에 반영돼';
   const editNotice=$('ccwEdit').querySelector('.ccw-edit-notice');
-  if(editNotice)editNotice.textContent='영상 원본은 자르지 않고 모두 보여주고, 남는 공간은 흐린 배경으로 채워.';
+  if(editNotice)editNotice.textContent='기본형: 1080×1350 전체 영상 배경 + 본문 오버레이. 가우시안 블러를 켜면 원본 전부를 보여줘.';
   const buttons={clip:$('ccwTrimOnly'),carousel:$('ccwCreateCarousel')};
   // Replace only prototype trim buttons; retain the original full-download button.
   for(const kind of Object.keys(buttons)){
@@ -96,7 +96,8 @@
       url:links[0],start_seconds:r.start,end_seconds:r.end,kind,
       caption:kind==='carousel'?st.body:'',
       advanced:!!st.advanced,size:st.size,color:st.color,
-      x:st.x,y:st.y,position:st.position,fit:'contain',view_x:st.viewX,view_y:st.viewY
+      x:st.x,y:st.y,position:st.position,fit:st.fit,
+      gaussian_blur:!!st.gaussianBlur,view_x:st.viewX,view_y:st.viewY
     };
     working=true;started=now();for(const el of Object.values(buttons))el.disabled=true;
     feedback(kind==='carousel'?'구간 다운로드 및 영상 캐러셀 작업 등록 중...':'선택 구간 다운로드 등록 중...');
@@ -133,7 +134,7 @@
   fetch('/api/segment/preset',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
     const note=document.querySelector('.ccw-preview-note');
     if(note)note.textContent=d.installed_font
-      ?'풀샷 원본+흐린 배경·고정 검정 본문 · POP 글꼴 사용'
+      ?'영상 전체 카드 배경+본문 오버레이 · 선택형 가우시안 블러 · POP 글꼴'
       :'ONE Mobile POP 글꼴을 설치해야 캐러셀 MP4로 출력할 수 있어.';
   }).catch(()=>{});
   window.ClipCatchSegmentV2={
