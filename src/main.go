@@ -1519,10 +1519,10 @@ func main() {
 		applyClipCatchUpdate(os.Args[2:])
 		return
 	}
-	if runtime.GOOS == "windows" && !isPreviewBuild() && updateLaunchGate() {
+	if runtime.GOOS == "windows" && updateLaunchGate() {
 		return
 	}
-	if !isPreviewBuild() && installAndRelaunch() {
+	if installAndRelaunch() {
 		return
 	}
 	configBase, err := os.UserConfigDir()
@@ -1583,17 +1583,11 @@ func main() {
 		return
 	}
 	a := newApp(dataDir, savedir)
-	if isPreviewBuild() {
-		// Portable Preview never checks TEST2 releases or blocks downloads for updates.
-		a.state.AppUpdate = UpdateInfo{Status: "current", Latest: appVersion, Detail: "독립 실행형 Preview: 자동 업데이트 비활성"}
-	}
-	a.requireStartupCheck = !isPreviewBuild() && a.state.AppUpdate.Status == "checking"
+	a.requireStartupCheck = a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
-	if !isPreviewBuild() {
-		go a.watchAppUpdates()
-	}
+	go a.watchAppUpdates()
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)
