@@ -109,22 +109,23 @@ test('draggable text snaps; center action stays within bottom caption area and r
  assert.equal(state.advanced,false);assert.equal(state.position,'auto');
  assert.equal(state.body,'본문');
 });
-test('preview viewpoint changes independently of caption position, cover default + Gaussian contain',()=>{
+test('video preview stays centered without position controls; Gaussian contain still works',()=>{
  const {create,win}=fakeUI();
- create('ccwViewX').value='78';create('ccwViewX').dispatch('input');
- create('ccwViewY').value='15';create('ccwViewY').dispatch('input');
  let st=win.ClipCatchTrimUI.getDraft();
- assert.equal(st.viewX,78);assert.equal(st.viewY,15);
+ assert.equal(st.viewX,50);assert.equal(st.viewY,50);
  assert.equal(st.x,50);assert.equal(st.fit,'cover');
  assert.equal(create('ccwVideo').style.objectFit,'cover');
+ assert.equal(create('ccwVideo').style.objectPosition,'50% 50%');
+ assert.equal(create('ccwBlurVideo').style.objectPosition,'50% 50%');
+ create('ccwVideoRegion').dispatch('pointerdown',{clientX:20,clientY:20});
+ create('ccwVideoRegion').dispatch('pointermove',{clientX:190,clientY:170});
+ st=win.ClipCatchTrimUI.getDraft();
+ assert.equal(st.viewX,50);assert.equal(st.viewY,50);
  create('ccwGaussianBlur').checked=true;create('ccwGaussianBlur').dispatch('change');
  st=win.ClipCatchTrimUI.getDraft();
  assert.equal(st.gaussianBlur,true);assert.equal(st.fit,'contain');
  assert.equal(create('ccwVideo').style.objectFit,'contain');
- assert.equal(create('ccwVideo').style.objectPosition,'78% 15%');
- create('ccwResetView').click();
- st=win.ClipCatchTrimUI.getDraft();
- assert.equal(st.viewX,50);assert.equal(st.viewY,50);
+ assert.equal(create('ccwVideo').style.objectPosition,'50% 50%');
 });
 
 
@@ -141,7 +142,7 @@ test('color controls stay hidden until user opens the palette',()=>{
  assert.equal(pop.hidden,true);
  assert.equal(create('ccwColorToggle').attributes['aria-expanded'],'false');
 });
-test('preview caption has no bottom or right anchor and optional viewport is compact',()=>{
+test('preview caption keeps placement, and video position controls are removed',()=>{
  const {create}=fakeUI();
  const t=create('ccwPreviewText');
  assert.equal(t.style.bottom,'auto');
@@ -149,7 +150,10 @@ test('preview caption has no bottom or right anchor and optional viewport is com
  assert.equal(t.style.height,'auto');
  assert.equal(t.style.overflowWrap,'normal');
  assert.equal(t.style.textAlign,'center');
- assert.ok(create('ccwViewportDetails'));
+ assert.equal(source.includes('ccwViewportDetails'),false);
+ assert.equal(source.includes('ccwViewX'),false);
+ assert.equal(source.includes('ccwViewY'),false);
+ assert.equal(create('ccwVideoRegion').listeners.pointerdown?.length,undefined);
 });
 
 test('five preset swatches plus HSV saturation, hue and cancel/confirm picker',()=>{
