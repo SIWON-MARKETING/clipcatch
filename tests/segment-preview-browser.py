@@ -11,12 +11,12 @@ WEB=ROOT/'src'/'web'
 OUT=ROOT/'qa-output';OUT.mkdir(exist_ok=True)
 html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
-       'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
+       'inline-download-ui.js','segment-enhancement.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.16')
+html=html.replace('__APP_VERSION__','2.0.1-test.17')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.16','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.17','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.16'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.18'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -197,8 +197,15 @@ with sync_playwright() as p:
     assert update_requests['check']==0,'Opening tabs or editing must not poll GitHub'
     page.locator('#settingsPanel > summary').click()
     expect(page.locator('#checkAppUpdate')).to_be_visible()
+    # Production-style: discovery is separate from installation. A new
+    # prerelease appears as available, and an explicit confirmation installs.
+    assert page.locator('#previewManualUpdateStatus').count()==0
     page.locator('#checkAppUpdate').click()
-    page.wait_for_function("()=>document.querySelector('#previewManualUpdateStatus').textContent.includes('설치 요청 완료')",timeout=10000)
+    page.wait_for_function("()=>document.querySelector('#installAppUpdateFooter') && !document.querySelector('#installAppUpdateFooter').classList.contains('hidden')",timeout=10000)
+    assert update_requests['check']==1 and update_requests['install']==0,update_requests
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.locator('#installAppUpdateFooter').click()
+    page.wait_for_function("()=>document.querySelector('#installAppUpdateFooter')",timeout=10000)
     assert update_requests['check']==1 and update_requests['install']==1,update_requests
     browser.close()
 print('PASS: bottom-body center, 1080x1350 video overlay, optional Gaussian, HSV picker with five colors, and manual update')
