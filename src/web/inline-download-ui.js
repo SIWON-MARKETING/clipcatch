@@ -227,7 +227,7 @@ function changeTextXY(x,y){
  emitChanged();
 }
 $('ccwCenterText').addEventListener('click',()=>{
- state.position='center';state.x=50;state.advanced=true;
+ state.position='center';state.x=50;state.y=72;state.advanced=true;
  updatePreview();setStatus('본문을 하단 문구 영역의 가운데에 정렬했어.');
 });
 $('ccwResetStyle').addEventListener('click',()=>{
