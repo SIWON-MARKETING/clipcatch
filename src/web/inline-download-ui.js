@@ -107,25 +107,95 @@ $('ccwFontSize').addEventListener('input',()=>{
  if(!Number.isFinite(n)||n<40||n>110)return;
  state.size=Math.round(n);emitChanged();
 });
-function updateColor(hex){
+
+const picker={previous:'#ffffff',h:0,s:0,v:1};
+function hexToRGB(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));}
+function rgbToHSV(rgb){
+ const [r,g,b]=rgb.map(n=>n/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+ let h=0;
+ if(d!==0){if(max===r)h=((g-b)/d)%6;else if(max===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;}
+ if(h<0)h+=360;
+ return {h,s:max===0?0:d/max,v:max};
+}
+function hsvToHex(h,s,v){
+ const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;
+ let rgb;
+ if(h<60)rgb=[c,x,0];else if(h<120)rgb=[x,c,0];
+ else if(h<180)rgb=[0,c,x];else if(h<240)rgb=[0,x,c];
+ else if(h<300)rgb=[x,0,c];else rgb=[c,0,x];
+ return '#'+rgb.map(n=>Math.round((n+m)*255).toString(16).padStart(2,'0')).join('');
+}
+function showPickerPosition(){
+ const area=$('ccwSV'),point=$('ccwSVHandle');
+ area.style.background='linear-gradient(to top, #000, transparent),linear-gradient(to right, #fff, hsl('+Math.round(picker.h)+' 100% 50%))';
+ point.style.left=(picker.s*100)+'%';point.style.top=((1-picker.v)*100)+'%';
+ $('ccwHue').value=String(Math.round(picker.h));
+ $('ccwCurrentColor').style.background=state.color;
+ area.setAttribute('aria-valuenow',String(Math.round(picker.s*100)));
+ area.setAttribute('aria-valuetext','채도 '+Math.round(picker.s*100)+'%, 밝기 '+Math.round(picker.v*100)+'%');
+}
+function updateColor(hex,updateHSV=true){
  state.color=hex.toLowerCase();
  const sample=$('ccwColorSample');if(sample)sample.style.background=state.color;
  $('ccwColor').value=state.color;
  $('ccwHex').value=state.color.toUpperCase();
- const channels=[1,3,5].map(i=>parseInt(state.color.slice(i,i+2),16));
+ const channels=hexToRGB(state.color);
  for(const [field,n] of [['ccwRed',channels[0]],['ccwGreen',channels[1]],['ccwBlue',channels[2]]])$(field).value=String(n);
+ if(updateHSV){
+  const hsv=rgbToHSV(channels);
+  if(hsv.s!==0)picker.h=hsv.h; // retain hue when choosing white/grey/black
+  picker.s=hsv.s;picker.v=hsv.v;
+ }
+ showPickerPosition();
  emitChanged();
 }
-$('ccwColor').addEventListener('input',()=>updateColor($('ccwColor').value));
+function closePalette(){
+ $('ccwColorPopover').hidden=true;
+ $('ccwColorToggle').setAttribute('aria-expanded','false');
+}
 $('ccwColorToggle').addEventListener('click',()=>{
- const el=$('ccwColorPopover');el.hidden=!el.hidden;
- $('ccwColorToggle').setAttribute('aria-expanded',String(!el.hidden));
+ const pop=$('ccwColorPopover');
+ if(pop.hidden){picker.previous=state.color;pop.hidden=false;showPickerPosition();}
+ else closePalette();
+ $('ccwColorToggle').setAttribute('aria-expanded',String(!pop.hidden));
 });
+$('ccwColorCancel').addEventListener('click',()=>{
+ updateColor(picker.previous);closePalette();
+});
+$('ccwColorConfirm').addEventListener('click',closePalette);
+$('ccwColor').addEventListener('input',()=>updateColor($('ccwColor').value));
 $('ccwPalette').addEventListener('click',event=>{
  const target=event.target?.closest?.('[data-ccw-color]');
  if(!target)return;
  const value=target.getAttribute('data-ccw-color');
  if(/^#[0-9a-fA-F]{6}$/.test(value))updateColor(value);
+});
+$('ccwHue').addEventListener('input',()=>{
+ picker.h=Number($('ccwHue').value);
+ updateColor(hsvToHex(picker.h,picker.s,picker.v),false);
+});
+const sv=$('ccwSV');
+function seekSV(e){
+ const rect=sv.getBoundingClientRect();
+ if(rect.width<=0||rect.height<=0)return;
+ picker.s=clamp((e.clientX-rect.left)/rect.width,0,1);
+ picker.v=1-clamp((e.clientY-rect.top)/rect.height,0,1);
+ updateColor(hsvToHex(picker.h,picker.s,picker.v),false);
+}
+let svDragging=false;
+sv.addEventListener('pointerdown',e=>{
+ svDragging=true;if(sv.setPointerCapture)sv.setPointerCapture(e.pointerId);
+ seekSV(e);if(e.preventDefault)e.preventDefault();
+});
+sv.addEventListener('pointermove',e=>{if(svDragging)seekSV(e)});
+for(const evt of ['pointerup','pointercancel','lostpointercapture'])sv.addEventListener(evt,()=>svDragging=false);
+sv.addEventListener('keydown',e=>{
+ const delta=e.shiftKey?0.1:0.02;
+ if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+ e.preventDefault();
+ picker.s=clamp(picker.s+(e.key==='ArrowRight'?delta:e.key==='ArrowLeft'?-delta:0),0,1);
+ picker.v=clamp(picker.v+(e.key==='ArrowUp'?delta:e.key==='ArrowDown'?-delta:0),0,1);
+ updateColor(hsvToHex(picker.h,picker.s,picker.v),false);
 });
 $('ccwHex').addEventListener('input',()=>{
  const raw=$('ccwHex').value.trim();
@@ -138,6 +208,16 @@ for(const id of ['ccwRed','ccwGreen','ccwBlue'])$(id).addEventListener('input',(
  if(v.some(n=>!Number.isInteger(n)||n<0||n>255))return;
  updateColor('#'+v.map(n=>n.toString(16).padStart(2,'0')).join(''));
 });
+const eye=$('ccwEyedropper');
+if(typeof window==='undefined'||typeof window.EyeDropper!=='function'){
+ eye.disabled=true;eye.title='현재 실행 환경에서 스포이트가 지원되지 않아';
+}else{
+ eye.addEventListener('click',async()=>{
+  try{const result=await new window.EyeDropper().open();if(result?.sRGBHex)updateColor(result.sRGBHex)}
+  catch(e){ /* cancelled by user: preserve previous color */ }
+ });
+}
+showPickerPosition();
 function snapMid(n){return Math.abs(n-50)<=4?50:n;}
 function changeTextXY(x,y){
  state.x=snapMid(clamp(Math.round(x),10,90));
@@ -160,7 +240,7 @@ label.addEventListener('pointerdown',e=>{
  const rect=frame.getBoundingClientRect();
  if(!rect.width||!rect.height)return;
  const g=geometry(state.body);
- textDrag={startX:e.clientX,startY:e.clientY,x:state.position==='custom'?state.x:50,y:state.position==='center'?50:state.position==='custom'?state.y:(g.bodyY+g.textHeight/2)/1350*100};
+ textDrag={startX:e.clientX,startY:e.clientY,x:state.position==='custom'?state.x:50,y:state.position==='custom'?state.y:(g.bodyY+g.textHeight/2)/1350*100};
  if(label.setPointerCapture)label.setPointerCapture(e.pointerId);
  e.preventDefault();
 });
