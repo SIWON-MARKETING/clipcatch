@@ -139,11 +139,6 @@
 }
 #ccwEdit .ccw-gaussian-control{gap:7px;font-size:11px}
 #ccwEdit .ccw-gaussian-control small{font-size:10px;color:#8ca0ad}
-#ccwEdit #ccwViewportDetails{
-  width:100%;max-width:310px;
-  padding:9px 11px;margin:0;
-  background:#15222e;border:1px solid #354857;border-radius:8px;
-}
 #ccwEdit .ccw-preview-placeholder{
   padding:14px;font-size:11px;line-height:1.6;color:#8da0b0;
 }
