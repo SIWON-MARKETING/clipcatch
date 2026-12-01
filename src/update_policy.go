@@ -375,6 +375,7 @@ func (a *App) saveRequiredUpdate(r verifiedRelease) {
 	_ = os.Rename(name, p)
 }
 func (a *App) watchAppUpdates() {
+    if isPreviewBuild(){return} // Preview can only check after explicit button press.
 	a.checkAppUpdate()
 	// Preview and TEST2 check periodically; stable uses activity-only checks.
 	if !isTrialBuild() {
