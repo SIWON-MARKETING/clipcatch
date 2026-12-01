@@ -98,3 +98,44 @@
 #downloadPanel:has(#ccwEdit:not([hidden])) .ccw-trim-actions{margin-top:11px}
 #downloadPanel:has(#ccwEdit:not([hidden])) .ccw-trim-actions button{padding:11px 16px}
 #downloadPanel:has(#ccwEdit:not([hidden])) .bottom-strip{padding:10px 22px}
+
+
+/* Preview V2 test.12: everything is edited beside the single main preview. */
+.ccw-edit{overflow:visible}
+.ccw-copy-section{display:block!important}
+.ccw-copy-section textarea{min-height:78px}
+.ccw-style-panel{margin-top:14px;padding:12px;border:1px solid #374b57;border-radius:11px;background:#101a23}
+.ccw-setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.ccw-setting-grid label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:750;color:#d1dee7;min-width:0}
+.ccw-setting-grid input[type=number]{width:100%;min-width:0;min-height:39px;background:#0c151d;border:1px solid #45586a;border-radius:8px;color:#fff;font:800 15px Consolas,monospace;padding:7px 9px}
+.ccw-setting-grid input[type=color]{width:100%;height:39px;border:1px solid #45586a;border-radius:8px;background:#101a23;padding:4px;cursor:pointer}
+.ccw-setting-grid input:focus-visible,.ccw-viewport-settings input:focus-visible{outline:2px solid #d9ff57;outline-offset:2px}
+.ccw-style-foot{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:11px;flex-wrap:wrap}
+.ccw-style-foot span{font-size:10px;color:#93a9b8;flex:1;line-height:1.6}
+.ccw-style-foot button{font-size:11px;padding:7px 9px}
+.ccw-preview-frame{background:#0e0e10}
+.ccw-video-region{position:absolute;top:0;left:0;right:0;height:75%;z-index:0;background:#17212b;overflow:hidden;touch-action:none;cursor:grab}
+.ccw-video-region:active{cursor:grabbing}
+.ccw-video-region video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent}
+.ccw-video-region .ccw-preview-placeholder{inset:0;pointer-events:none}
+.ccw-preview-frame .ccw-preview-gradient{position:absolute;z-index:1;background:#0e0e10;pointer-events:none}
+.ccw-preview-frame .ccw-preview-text{position:absolute;z-index:3;text-align:center!important;pointer-events:auto!important;touch-action:none;cursor:grab;max-width:none;overflow-wrap:anywhere;outline:none;white-space:pre-wrap}
+.ccw-preview-frame .ccw-preview-text:active{cursor:grabbing}
+.ccw-preview-frame .ccw-preview-text:focus-visible{outline:1px dashed #d9ff57;outline-offset:3px}
+.ccw-center-guide{position:absolute;pointer-events:none;z-index:2;opacity:0;transition:opacity 60ms;background:#d9ff57}
+.ccw-center-guide.visible{opacity:.85}
+.ccw-center-vertical{top:0;bottom:0;left:50%;width:1px}
+.ccw-center-horizontal{left:0;right:0;top:50%;height:1px}
+.ccw-viewport-settings{width:100%;display:grid;gap:8px;padding:12px 10px 10px;border:1px solid #384d5c;border-radius:10px;background:#101a23;min-width:0}
+.ccw-viewport-settings legend{font-weight:800;font-size:11px;color:#d9edf2;padding:0 5px}
+.ccw-viewport-settings label{display:grid;grid-template-columns:32px minmax(0,1fr) 45px;gap:7px;align-items:center;font-size:11px;font-weight:750;color:#b3c4d0}
+.ccw-viewport-settings input[type=range]{width:100%;accent-color:#d9ff57;min-width:0}
+.ccw-viewport-settings output{text-align:right;white-space:nowrap;font-size:10px;color:#d9ff57}
+.ccw-viewport-settings button{font-size:11px;padding:7px 9px;justify-self:end}
+.ccw-preview-note{max-width:270px}
+@media(max-width:690px){
+ .ccw-preview-area{display:grid!important}
+ .ccw-preview-frame{width:min(250px,100%);height:auto;aspect-ratio:4/5}
+ .ccw-quickgrid{grid-template-columns:minmax(0,1fr)}
+ .ccw-setting-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
