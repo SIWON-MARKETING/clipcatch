@@ -1,0 +1,76 @@
+name: Explicit ClipCatch fleet update command (requires secure hub)
+
+on:
+  push:
+    branches: [main]
+    paths: ['ops/remote-updates/command.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clipcatch-fleet-command
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify authorized pinned release before remote dispatch
+        env:
+          HUB_URL: \${{ secrets.CLIPCATCH_FLEET_HUB_URL }}
+          HUB_ADMIN_TOKEN: \${{ secrets.CLIPCATCH_FLEET_ADMIN_TOKEN }}
+          ALLOW_STABLE: \${{ secrets.CLIPCATCH_FLEET_ALLOW_STABLE }}
+          GH_TOKEN: \${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json,os,re,subprocess,sys
+          from urllib.parse import urlparse
+          c=json.load(open('ops/remote-updates/command.json',encoding='utf-8'))
+          required={'request_id','channel','target_version','execute'}
+          if set(c)!=required:
+              raise SystemExit('Unexpected command fields')
+          if c['execute'] is not True:
+              print('No active fleet command. No remote update sent.')
+              sys.exit(0)
+          ch,ver=c['channel'],c['target_version']
+          assert isinstance(c['request_id'],str) and re.fullmatch(r'[A-Za-z0-9_-]{10,96}',c['request_id'])
+          if ch=='preview':
+              assert isinstance(ver,str) and re.fullmatch(r'\d+\.\d+\.\d+-test\.\d+',ver)
+              tag='preview-v'+ver
+          elif ch=='stable' and os.getenv('ALLOW_STABLE')=='1':
+              assert isinstance(ver,str) and re.fullmatch(r'\d+\.\d+\.\d+',ver)
+              tag='v'+ver
+          else:
+              raise SystemExit('Stable or unknown channel is not enabled')
+          url=os.getenv('HUB_URL','')
+          token=os.getenv('HUB_ADMIN_TOKEN','')
+          u=urlparse(url)
+          if u.scheme!='https' or not u.hostname or not url.endswith('/v1/commands') or not token:
+              raise SystemExit('HTTPS fleet hub and admin token have not been configured')
+          # Never broadcast a version that hasn't been officially verified and
+          # published on the exact organization GitHub Release channel.
+          obj=json.loads(subprocess.check_output([
+              'gh','release','view',tag,'--repo','SIWON-MARKETING/clipcatch',
+              '--json','tagName,isPrerelease,assets'
+          ],text=True))
+          if obj['tagName']!=tag or obj['isPrerelease']!=(ch=='preview'):
+              raise SystemExit('Unverified release channel')
+          names={a['name'] for a in obj['assets']}
+          binary='ClipCatch-Preview-V2.exe' if ch=='preview' else 'ClipCatch.exe'
+          if not {binary,'SHA256SUMS','SOURCE-COMMIT.txt'}.issubset(names):
+              raise SystemExit('Release identity assets missing; do not broadcast')
+          payload=json.dumps(c,ensure_ascii=False)
+          # Existing client still checks version, sha256 and EXE identity.
+          p=subprocess.run(['curl','--fail','--silent','--show-error','--max-time','30',
+              '-H','Authorization: Bearer '+token,'-H','Content-Type: application/json',
+              '--data-binary',payload,url],capture_output=True,text=True,timeout=40)
+          if p.returncode:
+              raise SystemExit('Fleet hub rejected command (secrets hidden)')
+          print('Validated and dispatched command to %s, version %s'%(ch,ver))
+          PY
