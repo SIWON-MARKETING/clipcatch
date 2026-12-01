@@ -13,9 +13,9 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','startup-update.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.12')
+html=html.replace('__APP_VERSION__','2.0.1-test.13')
 posted=[]
-state={'version':'2.0.1-test.12','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.13','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -86,10 +86,21 @@ with sync_playwright() as p:
     assert page.evaluate("getComputedStyle(document.querySelector('#ccwPreviewText')).position")=='absolute'
     page.screenshot(path=str(OUT/'preview-v2-six-fields-basic-1366.png'),full_page=False)
     page.locator('#ccwFontSize').fill('90')
-    page.locator('#ccwX').fill('49')
-    page.locator('#ccwY').fill('51')
+    assert page.locator('#ccwX').count()==0 and page.locator('#ccwY').count()==0
+    assert page.locator('#ccwCenterText').count()==1
+    page.locator('#ccwCopy').fill('첫 줄')
+    before=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
+    page.locator('#ccwCopy').fill('첫 줄\\n둘째 줄\\n셋째 줄')
+    after=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
+    assert after<before,(before,after)
+    page.locator('#ccwHex').fill('#C83264')
+    assert page.evaluate('ClipCatchTrimUI.getDraft().color')=='#c83264'
+    assert page.locator('#ccwRed').input_value()=='200'
+    assert page.locator('#ccwGreen').input_value()=='50'
+    assert page.locator('#ccwBlue').input_value()=='100'
+    page.locator('#ccwCenterText').click()
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
-    assert draft['size']==90 and draft['x']==50 and draft['y']==50 and draft['advanced'],draft
+    assert draft['size']==90 and draft['position']=='center' and draft['x']==50 and draft['y']==50 and draft['advanced'],draft
     assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
     page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
@@ -103,11 +114,13 @@ with sync_playwright() as p:
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==2 and posted[1]['kind']=='carousel' and '본문' in posted[1]['caption'],posted
     assert posted[1]['size']==90 and posted[1]['x']==50 and posted[1]['y']==50,posted
+    assert posted[1]['position']=='center' and posted[1]['color']=='#c83264',posted
     assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover',posted
     expect(page.locator('#ccwInlineStatus')).to_contain_text('3.7초')
     page.screenshot(path=str(OUT/'preview-v2-inline-editor-1366.png'),full_page=False)
     page.locator('#ccwResetStyle').click()
     assert page.evaluate('ClipCatchTrimUI.getDraft().advanced') is False
+    assert page.evaluate('ClipCatchTrimUI.getDraft().position')=='auto'
     page.locator('#ccwResetView').click()
     assert page.evaluate('ClipCatchTrimUI.getDraft().viewX')==50
     page.set_viewport_size({'width':390,'height':844})
@@ -118,4 +131,4 @@ with sync_playwright() as p:
     page.locator('#ccwAll').click()
     expect(page.locator('#downloadBtn')).to_be_visible()
     browser.close()
-print('PASS: six clocks, numeric font, midpoint snap, viewpoint payload, elapsed seconds, full-bleed and original download')
+print('PASS: six clocks, HEX/RGB sync, rising multiline text, center button, viewport payload, elapsed seconds and stable download')
