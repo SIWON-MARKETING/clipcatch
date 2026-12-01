@@ -142,7 +142,6 @@ func (a *App) updateCheckHooksLocked() updateCheckHooks {
 // All user activity events and tabs share one claim. The first startup check owns the
 // initial checking state; subsequent automatic checks leave the UI untouched.
 func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, string) {
-	if isPreviewBuild() { return nil, "preview_disabled" }
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.stopping || updateInProgress(a.state.AppUpdate.Status) {
@@ -302,7 +301,11 @@ func safeReleaseNotes(s string) string {
 }
 func releaseCacheValid(r verifiedRelease) bool {
 	var tag, asset string
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if validatePreviewUpdate(r) != nil {return false}
+		tag = previewReleasePrefix+r.Version
+		asset = previewAssetName
+	} else if isTrialBuild() {
 		if validateTrialUpdate(r) != nil {
 			return false
 		}
@@ -334,7 +337,7 @@ func (a *App) loadRequiredUpdate() {
 	}
 	r.Notes = safeReleaseNotes(r.Notes)
 	tag := "v" + r.Version
-	if isTrialBuild() {
+	if isPreviewBuild(){tag=previewReleasePrefix+r.Version} else if isTrialBuild() {
 		tag = trialReleasePrefix + r.Version
 	}
 	r.ReleaseURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/tag/" + tag
@@ -373,7 +376,7 @@ func (a *App) saveRequiredUpdate(r verifiedRelease) {
 }
 func (a *App) watchAppUpdates() {
 	a.checkAppUpdate()
-	// No stable background ticker, sleeping update goroutine or idle requests.
+	// Preview and TEST2 check periodically; stable uses activity-only checks.
 	if !isTrialBuild() {
 		return
 	}
