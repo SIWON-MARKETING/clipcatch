@@ -269,3 +269,29 @@
 .ccw-gaussian-control input{accent-color:#d9ff57;cursor:pointer}
 .ccw-gaussian-control small{color:#91a3b4;font-weight:450;line-height:1.3}
 @media (max-width:800px){.ccw-gaussian-control{flex-wrap:wrap}.ccw-color-popover{right:auto;left:0}}
+
+
+/* test.16: viewport-safe floating palette. It lives at <body> level to escape
+ * clipping from the page's fixed footer, scroll panels and transformed cards. */
+body > #ccwColorPopover{
+ position:fixed!important;
+ inset:auto;
+ display:grid;
+ max-height:calc(100dvh - 24px)!important;
+ overflow-y:auto!important;
+ overflow-x:hidden!important;
+ overscroll-behavior:contain;
+ box-sizing:border-box;
+ z-index:2147483000!important;
+ width:min(352px,calc(100vw - 24px));
+ scrollbar-width:thin;
+}
+body > #ccwColorPopover[hidden]{display:none!important}
+body > #ccwColorPopover .ccw-sv-area{min-height:112px;height:152px}
+@media(max-height:660px){
+ body > #ccwColorPopover .ccw-sv-area{height:126px}
+ body > #ccwColorPopover{gap:7px;padding:9px}
+}
+@media(max-height:470px){
+ body > #ccwColorPopover .ccw-sv-area{height:100px}
+}
