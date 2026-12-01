@@ -5,6 +5,9 @@ import "net/http"
 // A failed network check is not evidence of a newer release. Only an already
 // verified release can gate new work; existing queued/running work is untouched.
 func (a *App) updateRequiredLocked() bool {
+    // Preview updates are opt-in and never block a download simply because
+    // a newer prerelease exists in the cached discovery data.
+    if isPreviewBuild(){return false}
 	return a.latestRelease.BinaryURL != "" && compareRuntimeVersions(a.latestRelease.Version, appVersion) > 0
 }
 func (a *App) startupUpdateCheckingLocked() bool {
