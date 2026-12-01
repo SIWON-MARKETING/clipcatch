@@ -34,3 +34,9 @@
   .ccw-between{margin:0;line-height:1}
   .ccw-clock-part input{font-size:16px}
 }
+
+/* test.12: single in-page preview. No separate advanced modal. */
+.ccw-preview-frame .ccw-preview-text{pointer-events:auto!important;touch-action:none;text-align:center!important}
+#ccwVideoRegion{cursor:grab}
+#ccwFrame .ccw-preview-gradient{background:#0e0e10!important}
+#ccwFrame .ccw-center-guide.visible{opacity:.85}
