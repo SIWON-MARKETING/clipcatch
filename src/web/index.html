@@ -495,7 +495,7 @@
         const v=upd.latest||st.version||uiVersion;
         if(us==='checking')showUpdateFeedback('ClipCatch 새 버전을 확인하는 중...','working');
         else if(us==='current')showUpdateFeedback('ClipCatch 최신 버전 v'+v+' · 설치할 업데이트가 없습니다.','success');
-        else if(us==='available')showUpdateFeedback('ClipCatch v'+v+' 업데이트 가능 · 오른쪽 [새 버전 설치]를 눌러 줘.','success',true);
+        else if(us==='available')showUpdateFeedback(st.channel==='preview'?'ClipCatch Preview '+v+' 업데이트 가능 · 오른쪽 하단 안내에서 설치 시점을 선택해 줘.':'ClipCatch v'+v+' 업데이트 가능 · 오른쪽 [새 버전 설치]를 눌러 줘.','success',st.channel!=='preview');
         else if(us==='downloading')showUpdateFeedback('ClipCatch v'+v+' 다운로드 중 · '+Math.round(upd.percent||0)+'%','working',false,upd.percent||0);
         else if(us==='installing')showUpdateFeedback('새 버전 설치 중 · 잠시 후 ClipCatch가 다시 실행돼.','working',false,100);
         else if(us==='unavailable')showUpdateFeedback('새 버전 확인 불가 · '+(upd.detail||'배포를 확인해 주세요.'),'error');
@@ -511,12 +511,12 @@
         else if(m==='yt-dlp 업데이트 완료')showUpdateFeedback('영상 엔진 업데이트 완료 · 최신 다운로드 엔진을 사용 중이야.','success');
         else if(m==='업데이트 실패')showUpdateFeedback('영상 엔진 업데이트 실패 · '+er,'error');
       }
-      const updateVisible=['available','downloading','installing','error'].includes(us);
+      const updateVisible=st.channel!=='preview'&&['available','downloading','installing','error'].includes(us);
       $('appUpdate').classList.toggle('hidden',!updateVisible);
       toText($('appUpdateVersion'),upd.latest?'NEW VERSION '+upd.latest:'CLIPCATCH UPDATE');
       toText($('appUpdateStatus'),({available:'새 버전이 있어',downloading:'새 버전 다운로드 중',installing:'업데이트 설치 및 재시작 중',error:'업데이트 확인에 문제가 있어'})[us]||'');
       toText($('appUpdateDetail'),(upd.detail||'')+(us==='downloading'&&upd.percent>0?' '+Math.round(upd.percent)+'%':''));
-      $('installAppUpdate').classList.toggle('hidden',us!=='available');
+      $('installAppUpdate').classList.toggle('hidden',st.channel==='preview'||us!=='available');
       $('installAppUpdate').disabled=us!=='available';
       toText($('redditAuthStatus'),st.reddit_auth_ready?'레딧 인증 연결됨 · 인증 필요한 영상에서만 사용':'인증 미등록 · 공개 영상은 그대로 이용 가능');
       if (st.phase==='ready' && st.setup_text==='yt-dlp 업데이트 완료') toText($('updateEngineStable'),'엔진 업데이트 완료 ✓');
