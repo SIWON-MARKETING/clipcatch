@@ -219,7 +219,7 @@ func (a *App) routes() {
 		if isTrialBuild() {
 			html = strings.Replace(html, "</body>", "<script src=\"/inline-download-ui.js\"></script></body>", 1)
 			if isPreviewBuild() {
-				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script><script src=\"/preview-manual-update.js\"></script></body>", 1)
+				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script></body>", 1)
 			}
 		}
 		_, _ = w.Write([]byte(html))
@@ -1628,16 +1628,15 @@ func main() {
 		return
 	}
 	a := newApp(dataDir, savedir)
-    if isPreviewBuild() {
-        // Cached updates remain advisory. Only an explicit button press checks.
-        a.state.AppUpdate=UpdateInfo{Status:"current",Latest:appVersion,Detail:"업데이트 버튼을 누르면 새 시험판을 확인하고 설치해."}
-    }
+    // Preview uses production's activity-only update checks, but keeps updates
+    // optional so checking never blocks ongoing/new video downloads.
 	a.requireStartupCheck = !isPreviewBuild() && a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
-    if !isPreviewBuild() {go a.watchAppUpdates()}
-    if isPreviewBuild() {go a.watchFleetUpdates(context.Background())}
+    // No dedicated fleet server or push connection: just official GitHub
+    // releases on startup and on workspace reopen (shared one-hour guard).
+    go a.watchAppUpdates()
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)
