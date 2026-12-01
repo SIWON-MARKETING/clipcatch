@@ -69,6 +69,7 @@ function updatePreview(){
  label.style.overflowWrap='normal';
  label.style.transform='translate(-50%,-50%)';
  const v=$('ccwVideo'),bg=$('ccwBlurVideo');
+ $('ccwVideoRegion').dataset.gaussian=String(state.gaussianBlur);
  v.style.objectFit=state.gaussianBlur?'contain':'cover';
  v.style.objectPosition=state.viewX+'% '+state.viewY+'%';
  bg.style.objectFit='cover';bg.style.objectPosition=state.viewX+'% '+state.viewY+'%';
