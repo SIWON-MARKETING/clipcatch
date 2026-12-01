@@ -34,6 +34,7 @@ type segmentSpec struct {
     Color string `json:"color"`
     X float64 `json:"x"`
     Y float64 `json:"y"`
+    Position string `json:"position,omitempty"` // auto follows last lines up, center at card midpoint
     Fit string `json:"fit"` // legacy input; Preview carousel always fills its video region
     ViewX *float64 `json:"view_x,omitempty"` // 0=left, 50=center, 100=right
     ViewY *float64 `json:"view_y,omitempty"` // 0=top, 50=center, 100=bottom
@@ -56,12 +57,16 @@ func (s *segmentSpec) validate() error {
         }
         if !s.Advanced {
             s.Size,s.Color,s.X,s.Y,s.Fit = 76,"#ffffff",50,72,"cover"
+            s.Position="auto"
         } else {
             if s.Size < 40 || s.Size > 110 || !regexp.MustCompile("^#[0-9a-fA-F]{6}$").MatchString(s.Color) ||
                 math.IsNaN(s.X) || math.IsNaN(s.Y) || s.X < 10 || s.X > 90 || s.Y < 15 || s.Y > 90 ||
                 (s.Fit != "contain" && s.Fit != "cover") {
                 return errors.New("편집 값이 허용 범위를 벗어났어")
             }
+        }
+        if s.Position!=""&&s.Position!="auto"&&s.Position!="center"&&s.Position!="custom"{
+            return errors.New("본문 정렬 모드가 잘못됐어")
         }
         for _,v:=range []*float64{s.ViewX,s.ViewY}{
             if v!=nil && (math.IsNaN(*v)||math.IsInf(*v,0)||*v<0||*v>100) {
@@ -396,12 +401,14 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     base:="[0:v]"+carouselFillFilter(photoY,vx,vy)+",setsar=1,fps=30,format=yuv420p"
     lineSpacing:=int(math.Round(float64(size)*1.2))
     textYAnchor:=textY
-    if s.Advanced {
+    if s.Position=="center" {
+        textYAnchor=675-int(math.Round(float64(len(lines)*lineSpacing)/2))
+    } else if s.Advanced && s.Position!="auto" {
         textYAnchor=int(math.Round(s.Y*13.5))-int(math.Round(float64(len(lines)*lineSpacing)/2))
     }
     textYAnchor=max(0,min(1350-len(lines)*lineSpacing,textYAnchor))
     focusX:=50.0
-    if s.Advanced {focusX=s.X}
+    if s.Advanced && (s.Position=="custom"||s.Position=="") {focusX=s.X}
     textX:=fmt.Sprintf("(w*%.6f)-(text_w/2)",focusX/100)
     colorHex:=strings.TrimPrefix(s.Color,"#")
     if !regexp.MustCompile("^[0-9a-fA-F]{6}$").MatchString(colorHex){return "",errors.New("bad caption color")}
