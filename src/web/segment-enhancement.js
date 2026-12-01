@@ -84,7 +84,7 @@
   if(blurHint)blurHint.textContent='원본 전체 표시';
   const hint=$('ccwModeHint');if(hint)hint.textContent='';
   const info=$('ccwPreviewEmpty');
-  if(info)info.textContent='직접 MP4 링크만 영상 미리보기 지원\n다른 링크도 문구와 위치는 출력에 반영돼요';
+  if(info)info.textContent='직접 MP4 링크만 영상 미리보기 지원\n다른 링크도 본문 설정은 출력에 반영돼요';
   const editNotice=edit?.querySelector('.ccw-edit-notice');
   if(editNotice)editNotice.hidden=true;
   const previewNote=preview?.querySelector('.ccw-preview-note');
