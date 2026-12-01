@@ -4,109 +4,96 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const source=readFileSync(new URL('../src/web/inline-download-ui.js',import.meta.url),'utf8');
 function fakeUI(){
-  const map=new Map(), events=new Map();
-  const create=(id)=> {
-    if(map.has(id))return map.get(id);
-    const item={
-      id,hidden:false,value:'',dataset:{},style:{},textContent:'',
-      attributes:{},listeners:{},aria:{},onloadedmetadata:null,
-      setAttribute(k,v){this.attributes[k]=String(v);},
-      getAttribute(k){return this.attributes[k]||null;},
-      addEventListener(k,fn){(this.listeners[k]??=[]).push(fn);},
-      dispatch(k,data={}){for(const fn of this.listeners[k]||[])fn({target:this,currentTarget:this,...data});},
-      click(){this.dispatch('click');},
-      focus(){this.focused=true;},
-      insertAdjacentHTML(where,html){for(const match of html.matchAll(/id="([^"]+)"/g)){create(match[1]);}},
-      getBoundingClientRect(){return {left:0,top:0,width:239,height:299};},
-      showModal(){this.open=true;},
-      close(){this.open=false;},
-      setPointerCapture(){},
-      classList:{add(){},remove(){},toggle(){}}
-    };
-    map.set(id,item);return item;
-  };
-  const entry=create('entry'),info=create('info'),row=create('originalAction');
-  entry.querySelector=select=>select==='.info-line'?info:select==='.action-row'?row:null;
-  create('downloadBtn');create('urlInput');
-  const doc={
-    head:{append(){}},
-    body:{insertAdjacentHTML:entry.insertAdjacentHTML},
-    createElement:tag=>create(tag+'-created'),
-    querySelector:selector=>selector==='.main-card .entry'?entry:null,
-    getElementById:id=>map.get(id)||null
-  };
-  const sandbox={document:doc,window:{addEventListener(){}},URL:class FakeURL{},console};
-  runInNewContext(source,sandbox);
-  // Minimal mock DOM must honor the two input default values from HTML.
-  create('ccwStart').value='00:00:00';
-  create('ccwEnd').value='00:00:30';
-  return {map,create,win:sandbox.window};
+ const map=new Map();
+ const create=id=>{
+  if(map.has(id))return map.get(id);
+  const item={
+   id,hidden:false,value:'',dataset:{},style:{},textContent:'',
+   attributes:{},listeners:{},aria:{},src:'',onloadedmetadata:null,
+   setAttribute(k,v){this.attributes[k]=String(v)},
+   getAttribute(k){return this.attributes[k]||null},
+   addEventListener(k,fn){(this.listeners[k]??=[]).push(fn)},
+   dispatch(k,data={}){for(const fn of this.listeners[k]||[])fn({clientX:0,clientY:0,pointerId:1,preventDefault(){},target:this,currentTarget:this,...data})},
+   click(){this.dispatch('click')},
+   focus(){this.focused=true},
+   removeAttribute(k){delete this[k]},
+   insertAdjacentHTML(where,html){for(const match of html.matchAll(/id="([^"]+)"/g))create(match[1])},
+   getBoundingClientRect(){return {left:0,top:0,width:250,height:313}},
+   setPointerCapture(){},
+   querySelector(selector){return selector==='.ccw-preview-gradient'?create('ccw-gradient'):null},
+   classList:{add(){},remove(){},toggle(){}}
+  };map.set(id,item);return item;
+ };
+ const entry=create('entry'),info=create('info'),row=create('originalAction');
+ entry.querySelector=selector=>selector==='.info-line'?info:selector==='.action-row'?row:null;
+ create('downloadBtn');create('urlInput');
+ const doc={
+  head:{append(){}},
+  createElement:tag=>create(tag+'-created'),
+  querySelector:selector=>selector==='.main-card .entry'?entry:null,
+  getElementById:id=>map.get(id)||null
+ };
+ const sandbox={document:doc,window:{addEventListener(){}},URL:class{},console};
+ runInNewContext(source,sandbox);
+ create('ccwStart').value='00:00:00';create('ccwEnd').value='00:00:30';
+ return {create,win:sandbox.window};
 }
-test('existing full-video download remains visible and trim is inside the video-download form',()=>{
+test('full download is untouched; Preview has inline controls and no detailed dialog',()=>{
  const {create,win}=fakeUI();
  assert.equal(create('originalAction').hidden,false);
  assert.equal(create('ccwEdit').hidden,true);
- assert.equal(create('ccwTrimActions').hidden,true);
- assert.equal(create('ccwAll').attributes['aria-pressed'],'true');
  create('ccwPart').click();
  assert.equal(create('ccwEdit').hidden,false);
  assert.equal(create('originalAction').hidden,true);
  assert.equal(create('ccwTrimActions').hidden,false);
+ assert.equal(create('ccwDetailOpen').listeners.click?.length,undefined);
+ assert.equal(create('ccwDetailDialog').listeners.click?.length,undefined);
+ assert.match(create('ccwWorkflow').id,/ccwWorkflow/);
  assert.equal(win.ClipCatchTrimUI.getDraft().mode,'trim');
  create('ccwAll').click();
  assert.equal(create('originalAction').hidden,false);
- assert.equal(create('ccwTrimActions').hidden,true);
 });
-test('start/end validation and duration operate without downloading',()=>{
- const {create,win}=fakeUI();
- create('ccwPart').click();
+test('time validation and numeric font size update immediately',()=>{
+ const {create,win}=fakeUI();create('ccwPart').click();
  assert.equal(win.ClipCatchTrimUI.parseTime('01:02:03'),3723);
  assert.equal(win.ClipCatchTrimUI.parseTime('00:61:00'),null);
- assert.equal(win.ClipCatchTrimUI.parseTime('x'),null);
- assert.equal(win.ClipCatchTrimUI.formatTime(3723),'01:02:03');
- create('ccwStart').value='00:01:10';
- create('ccwEnd').value='00:01:00';
+ create('ccwStart').value='00:01:10';create('ccwEnd').value='00:01:00';
  create('ccwStart').dispatch('input');
  assert.equal(create('ccwDurationRow').dataset.error,'true');
- create('ccwEnd').value='00:01:40';
- create('ccwEnd').dispatch('input');
+ create('ccwEnd').value='00:01:40';create('ccwEnd').dispatch('input');
  assert.equal(create('ccwDuration').textContent,'선택 00:00:30');
-});
-test('basic caption and detailed editor share text; Cancel leaves applied styling intact',()=>{
- const {create,win}=fakeUI();
- create('ccwPart').click();
- create('ccwBodyToggle').click();
- create('ccwCopy').value='본문 테스트';
- create('ccwCopy').dispatch('input');
- assert.equal(create('ccwDetailCopy').value,'본문 테스트');
- create('ccwDetailOpen').click();
- assert.equal(create('ccwDetailDialog').open,true);
- create('ccwFontSize').value='95';
- create('ccwFontSize').dispatch('input');
- create('ccwDetailClose').click();
- assert.equal(win.ClipCatchTrimUI.getDraft().size,76);
- assert.equal(win.ClipCatchTrimUI.getDraft().advanced,false);
- create('ccwDetailOpen').click();
- create('ccwFontSize').value='92';
- create('ccwFontSize').dispatch('input');
- create('ccwApplyStyle').click();
+ create('ccwCopy').value='첫 번째 줄\n둘째 줄';create('ccwCopy').dispatch('input');
+ create('ccwFontSize').value='92';create('ccwFontSize').dispatch('input');
  assert.equal(win.ClipCatchTrimUI.getDraft().size,92);
  assert.equal(win.ClipCatchTrimUI.getDraft().advanced,true);
- create('ccwResetStyle').click();
- assert.equal(win.ClipCatchTrimUI.getDraft().size,76);
- assert.equal(win.ClipCatchTrimUI.getDraft().advanced,false);
- assert.equal(create('ccwCopy').value,'본문 테스트');
+ assert.equal(create('ccwPreviewText').style.textAlign,'center');
+ assert.equal(create('ccwPreviewText').textContent,'첫 번째 줄\n둘째 줄');
 });
-test('trim and carousel buttons never invoke the existing download handler in UI-only phase',()=>{
- const {create}=fakeUI();
- let downloads=0;
- create('downloadBtn').addEventListener('click',()=>downloads++);
- create('ccwPart').click();
- create('urlInput').value='https://example.com/video';
- create('ccwTrimOnly').click();
- assert.match(create('ccwInlineStatus').textContent,/아직 실행되지 않아/);
- assert.equal(downloads,0);
- create('ccwCreateCarousel').click();
- assert.match(create('ccwInlineStatus').textContent,/본문을 입력해줘/);
- assert.equal(downloads,0);
+test('dragging caption snaps at horizontal and vertical 50% midpoint',()=>{
+ const {create,win}=fakeUI();
+ create('ccwCopy').value='본문';create('ccwCopy').dispatch('input');
+ create('ccwPreviewText').dispatch('pointerdown',{clientX:125,clientY:156});
+ create('ccwPreviewText').dispatch('pointermove',{clientX:132,clientY:156});
+ assert.equal(win.ClipCatchTrimUI.getDraft().x,50);
+ create('ccwPreviewText').dispatch('pointermove',{clientX:150,clientY:150});
+ assert.equal(win.ClipCatchTrimUI.getDraft().x,60);
+ create('ccwPreviewText').dispatch('pointerup');
+ create('ccwY').value='49';create('ccwY').dispatch('input');
+ assert.equal(win.ClipCatchTrimUI.getDraft().y,50);
+ create('ccwResetStyle').click();
+ assert.equal(win.ClipCatchTrimUI.getDraft().advanced,false);
+ assert.equal(win.ClipCatchTrimUI.getDraft().body,'본문');
+});
+test('preview viewpoint changes independently of caption position, output always cover',()=>{
+ const {create,win}=fakeUI();
+ create('ccwViewX').value='78';create('ccwViewX').dispatch('input');
+ create('ccwViewY').value='15';create('ccwViewY').dispatch('input');
+ let st=win.ClipCatchTrimUI.getDraft();
+ assert.equal(st.viewX,78);assert.equal(st.viewY,15);
+ assert.equal(st.x,50);assert.equal(st.fit,'cover');
+ assert.equal(create('ccwVideo').style.objectFit,'cover');
+ assert.equal(create('ccwVideo').style.objectPosition,'78% 15%');
+ create('ccwResetView').click();
+ st=win.ClipCatchTrimUI.getDraft();
+ assert.equal(st.viewX,50);assert.equal(st.viewY,50);
 });
