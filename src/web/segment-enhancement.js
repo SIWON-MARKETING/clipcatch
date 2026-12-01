@@ -96,7 +96,7 @@
       url:links[0],start_seconds:r.start,end_seconds:r.end,kind,
       caption:kind==='carousel'?st.body:'',
       advanced:!!st.advanced,size:st.size,color:st.color,
-      x:st.x,y:st.y,fit:'cover',view_x:st.viewX,view_y:st.viewY
+      x:st.x,y:st.y,position:st.position,fit:'cover',view_x:st.viewX,view_y:st.viewY
     };
     working=true;started=now();for(const el of Object.values(buttons))el.disabled=true;
     feedback(kind==='carousel'?'구간 다운로드 및 영상 캐러셀 작업 등록 중...':'선택 구간 다운로드 등록 중...');
