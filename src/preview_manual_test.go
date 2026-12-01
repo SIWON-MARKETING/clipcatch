@@ -9,9 +9,9 @@ import(
 )
 
 // Production-style policy: Preview checks at launch and workspace reopening
-// with one persisted one-hour cooldown. No polling ticker or fleet server.
+// with a persisted 15-minute activity cooldown. No polling ticker or fleet server.
 // Preview releases stay optional and never block normal download tasks.
-func TestPreviewChecksAtStartupAndActivityWithPersistedOneHourCooldown(t *testing.T){
+func TestPreviewChecksAtStartupAndActivityWithPersistedFifteenMinuteCooldown(t *testing.T){
     old,oldVersion:=appChannel,appVersion
     appChannel,appVersion="preview","2.0.1-test.17"
     defer func(){appChannel,appVersion=old,oldVersion}()
@@ -34,17 +34,17 @@ func TestPreviewChecksAtStartupAndActivityWithPersistedOneHourCooldown(t *testin
     if a.updateRequiredLocked()||a.newWorkBlockedLocked(){
         t.Fatal("Optional Preview updates must not block normal downloads")
     }
-    if diff:=a.updateCheck.nextAutomatic.Sub(now);diff!=time.Hour{t.Fatalf("want 1h cooldown, got %v",diff)}
+    if diff:=a.updateCheck.nextAutomatic.Sub(now);diff!=15*time.Minute{t.Fatalf("want 15m cooldown, got %v",diff)}
     cache:=filepath.Join(root,"activity-update.json")
     if _,err:=os.Stat(cache);err!=nil{t.Fatalf("Preview check cooldown was not persisted: %v",err)}
     b:=newApp(root,filepath.Join(t.TempDir(),"other-downloads"))
     b.updateHooks=a.updateHooks
     b.watchAppUpdates()
-    if calls!=1||probes!=0{t.Fatal("relaunch ignored persisted cooldown",calls,probes)}
+    if calls!=1||probes!=0{t.Fatal("relaunch ignored persisted 15-minute cooldown",calls,probes)}
     if b.state.AppUpdate.ReleaseURL!=fixture.ReleaseURL{
         t.Fatalf("cached Preview release linked to wrong channel: %s",b.state.AppUpdate.ReleaseURL)
     }
-    now=now.Add(59*time.Minute)
+    now=now.Add(14*time.Minute)
     if c,reason:=b.beginAppUpdateCheck(true,false);c!=nil||reason!="throttled"{
         if c!=nil{c.cancel()}
         t.Fatalf("workspace action bypassed 1h guard: %s",reason)
@@ -55,7 +55,7 @@ func TestPreviewChecksAtStartupAndActivityWithPersistedOneHourCooldown(t *testin
     if c.trial||c.startup{t.Fatal("Preview must share stable cooldown path without TEST2 ticker")}
     b.runAppUpdateCheck(c)
     if calls!=2||probes!=0{t.Fatalf("Preview queried stable hints or skipped release check: %d %d",calls,probes)}
-    // As on stable, an explicit manual check bypasses only the one-hour limit.
+    // An explicit manual check bypasses only the Preview activity cooldown.
     c,reason=b.beginAppUpdateCheck(false,false)
     if c==nil||reason!=""{t.Fatalf("manual check unavailable: %s",reason)}
     b.runAppUpdateCheck(c)
