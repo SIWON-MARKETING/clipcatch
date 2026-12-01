@@ -151,7 +151,7 @@ func (a *App) segmentHandler(w http.ResponseWriter,r *http.Request) {
     id:=fmt.Sprintf("%d-%d",time.Now().UnixNano(),a.created)
     j:=&Job{ID:id,URL:clean,Host:host,Task:"segment",OutputMode:originalMode,
       Segment:&seg,Title:"구간 다운로드",Status:"queued",Percent:0,
-      Time:time.Now().Format("2006-01-02 15:04"),Detail:"선택 구간 다운로드 대기 중"}
+      Time:time.Now().Format("2006-01-02 15:04"),StartedAt:time.Now().UnixMilli(),Detail:"선택 구간 다운로드 대기 중"}
     a.state.Jobs=append([]*Job{j},a.state.Jobs...)
     a.mu.Unlock()
     a.queue<-id
@@ -311,6 +311,7 @@ func (a *App) finishSegment(id string,ctx context.Context){
     // The user receives only the completed output, never the temporary source.
     a.mutateJob(id,func(st *Job){
         st.OriginalFile="";st.File=rendered;st.Status="done";st.Percent=100;st.Stage="";
+        if st.StartedAt>0 {st.DurationSeconds=math.Round(float64(time.Now().UnixMilli()-st.StartedAt)/100)/10}
         if s.Kind=="clip"{st.Detail="선택 구간 MP4 완료 · H.264/AAC"}
         if s.Kind=="carousel"{st.Detail="1080×1350 캐러셀 MP4 완료"}
     })
