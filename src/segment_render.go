@@ -338,8 +338,8 @@ func probeSegmentVideo(parent context.Context, ffmpeg, path string)(duration flo
 }
 func isFinite(n float64)bool{return !math.IsNaN(n)&&!math.IsInf(n,0)}
 
-// Always publish a compatibility-encoded section. yt-dlp's extracted audio
-// stream can be a codec variant that Windows/Premiere refuses to play.
+// Always publish a compatibility-checked section. Audio is normalized even
+// when an already-compatible video track can be copied without re-encoding.
 func (a *App) finishSegment(id string,ctx context.Context){
     j:=a.getJob(id)
     if j==nil||j.Segment==nil{return}
@@ -432,20 +432,45 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
     temp:=filepath.Join(work,"section.mp4")
     fallback:=a.getJob(id)
     full:=fallback!=nil&&fallback.SegmentFallback
-    args:=append([]string{"-hide_banner","-loglevel","error","-y"},
-        segmentSourceInput(source,full,s.Start)...)
-    args=append(args,
-        "-map","0:v:0","-map","0:a:0?","-t",fmt.Sprintf("%.3f",duration),
-        "-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-r","30",
-        "-c:a","aac","-profile:a","aac_low","-b:a","128k","-ar","48000","-ac","2",
-        "-movflags","+faststart","-shortest",temp)
-    ctx,cancel:=context.WithTimeout(parent,2*time.Hour);defer cancel()
-    cmd:=hiddenCommandContext(ctx,ff,args...)
-    a.setJobProcess(id,cmd)
-    output,err:=cmd.CombinedOutput()
-    a.clearJobProcess(id,cmd)
-    if err!=nil{return "",fmt.Errorf("MP4 audio/video conversion failed (%d diagnostic bytes): %w",len(output),err)}
-    if err=verifySegmentMP4(parent,ff,temp,duration,hasAudio);err!=nil{return "",err}
+    render:=func(copyVideo bool) error {
+        args:=append([]string{"-hide_banner","-loglevel","error","-y"},
+            segmentSourceInput(source,full,s.Start)...)
+        args=append(args,"-map","0:v:0","-map","0:a:0?","-t",fmt.Sprintf("%.3f",duration))
+        if copyVideo {
+            args=append(args,"-c:v","copy","-tag:v","avc1")
+        }else{
+            args=append(args,"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-r","30")
+        }
+        // Always normalize audio, including when the video can be copied.
+        args=append(args,
+            "-c:a","aac","-profile:a","aac_low","-b:a","128k","-ar","48000","-ac","2",
+            "-movflags","+faststart","-shortest",temp)
+        ctx,cancel:=context.WithTimeout(parent,2*time.Hour);defer cancel()
+        cmd:=hiddenCommandContext(ctx,ff,args...)
+        a.setJobProcess(id,cmd)
+        output,err:=cmd.CombinedOutput()
+        a.clearJobProcess(id,cmd)
+        if err!=nil{return fmt.Errorf("MP4 audio/video conversion failed (%d diagnostic bytes): %w",len(output),err)}
+        return nil
+    }
+    copied:=false
+    // Preserve accurately extracted, already-compatible video packets. Do
+    // not apply stream copy to the full-source fallback or to unknown formats.
+    if !full && hasAudio {
+        before,probeErr:=inspectEditMedia(parent,ff,source)
+        if probeErr==nil && segmentCopyVideoEligible(before,source,full,hasAudio) {
+            if copyErr:=render(true);copyErr==nil {
+                after,probeErr:=inspectEditMedia(parent,ff,temp)
+                copied=probeErr==nil && segmentCopyOutputMatches(before,after,temp,duration)
+            }
+            if !copied {_=os.Remove(temp)}
+        }
+    }
+    if parent.Err()!=nil{return "",parent.Err()}
+    if !copied {
+        if err=render(false);err!=nil{return "",err}
+        if err=verifySegmentMP4(parent,ff,temp,duration,hasAudio);err!=nil{return "",err}
+    }
     // The user's Downloads folder may be on another Windows volume. Reuse
     // the cancellable, no-overwrite publisher instead of a cross-drive rename.
     stem:="ClipCatch_"+segmentStamp(s.Start)+"_"+segmentStamp(s.End)+"_"+id+"_section"
