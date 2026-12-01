@@ -89,13 +89,22 @@ func (s *segmentSpec) viewpoint()(float64,float64) {
 // Fill the entire visible video region without black letterboxes. Video
 // remains proportional; any mismatch is cropped at the user's focus point.
 // The solid caption area remains below the visible video.
-func carouselFillFilter(photoY int, x,y float64)string {
+// Full-shot: keep every source pixel visible. A softly blurred second copy
+// fills the frame behind it, without stretching or cropping the foreground.
+// Optional focus values move the complete source inside available margins.
+func carouselFillFilter(photoY int,x,y float64)string {
     h:=strconv.Itoa(photoY)
-    return "scale=1080:"+h+":force_original_aspect_ratio=increase,"+
-        "crop=1080:"+h+":"+fmt.Sprintf("(iw-ow)*%.6f:(ih-oh)*%.6f",x/100,y/100)+
-        ",pad=1080:1350:0:0:color=0x0e0e10"
+    fx:=fmt.Sprintf("%.6f",x/100)
+    fy:=fmt.Sprintf("%.6f",y/100)
+    return "[0:v]split=2[cc_bg][cc_fg];"+
+      "[cc_bg]scale=1080:"+h+":force_original_aspect_ratio=increase,"+
+      "crop=1080:"+h+":(iw-ow)*"+fx+":(ih-oh)*"+fy+
+      ",gblur=sigma=14,setsar=1[cc_back];"+
+      "[cc_fg]scale=1080:"+h+":force_original_aspect_ratio=decrease,"+
+      "setsar=1[cc_front];"+
+      "[cc_back][cc_front]overlay=(W-w)*"+fx+":(H-h)*"+fy+
+      ",pad=1080:1350:0:0:color=0x0e0e10"
 }
-
 func segmentStamp(s int) string {
     return fmt.Sprintf("%02d-%02d-%02d",s/3600,s/60%60,s%60)
 }
@@ -410,7 +419,7 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     // left-aligns the second line even when the multi-line text box is centered.
     lines:=strings.Split(s.Caption,"\n")
     vx,vy:=s.viewpoint()
-    base:="[0:v]"+carouselFillFilter(photoY,vx,vy)+",setsar=1,fps=30,format=yuv420p"
+    base:=carouselFillFilter(photoY,vx,vy)+",setsar=1,fps=30,format=yuv420p"
     lineSpacing:=int(math.Round(float64(size)*1.2))
     textYAnchor:=carouselCaptionTop(s,textY,len(lines),lineSpacing)
     focusX:=50.0
