@@ -228,3 +228,44 @@
  #ccwStylePanel{padding:9px}
  .ccw-color-popover{left:0;right:auto;width:min(320px,calc(100vw - 72px))}
 }
+
+
+/* test.15: HSV-based popup like the supplied reference, not a row of swatches */
+.ccw-workflow{overflow:visible}
+.ccw-color-popover{width:min(352px,calc(100vw - 70px));gap:10px}
+.ccw-sv-area{
+ position:relative;width:100%;height:168px;border-radius:7px;cursor:crosshair;
+ background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,red);
+ touch-action:none;border:1px solid #6b7a87;
+}
+.ccw-sv-area:focus-visible{outline:2px solid #d9ff57;outline-offset:2px}
+.ccw-sv-handle{position:absolute;left:0;top:0;width:17px;height:17px;border:2px solid white;border-radius:50%;
+ background:transparent;box-shadow:0 0 0 2px #141414,0 0 3px #000;transform:translate(-50%,-50%);pointer-events:none}
+.ccw-color-hue-row{display:grid;grid-template-columns:28px 35px minmax(0,1fr);gap:12px;align-items:center}
+.ccw-current-color{width:28px;height:28px;border:1px solid #85919b;border-radius:50%;background:#fff}
+.ccw-eyedropper{height:30px;padding:3px!important;line-height:1;font-size:19px!important}
+.ccw-eyedropper:disabled{opacity:.4;cursor:not-allowed}
+#ccwHue{width:100%;height:11px;min-width:0;border-radius:20px;appearance:none;cursor:pointer;
+ background:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+#ccwHue::-webkit-slider-thumb{appearance:none;width:17px;height:17px;border-radius:50%;background:#fff;border:3px solid #13202a;box-shadow:0 0 0 1px #c4d2dc}
+#ccwHue::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:white;border:3px solid #13202a}
+.ccw-color-palette{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.ccw-color-swatch{aspect-ratio:1.9;border-radius:6px}
+.ccw-color-actions{display:flex;justify-content:flex-end;gap:8px}
+.ccw-color-actions .ccw-subbtn{min-width:67px;text-align:center}
+.ccw-preview-frame{overflow:hidden}
+.ccw-preview-frame .ccw-video-region{inset:0!important;top:0!important;height:100%!important}
+.ccw-video-region .ccw-front-source{z-index:1;position:absolute;inset:0;width:100%;height:100%;object-fit:cover!important}
+.ccw-video-region .ccw-blur-source{z-index:0;position:absolute;inset:0;width:100%;height:100%;object-fit:cover!important;filter:blur(12px);transform:scale(1.05)}
+.ccw-video-region .ccw-front-source[hidden],.ccw-video-region .ccw-blur-source[hidden]{display:none!important}
+#ccwVideoRegion #ccwVideo{object-fit:cover!important}
+#ccwVideoRegion:has(#ccwGaussianBlur:checked) #ccwVideo{object-fit:contain!important}
+/* mode is managed by script: apply contain only when the Gaussian option is on */
+#ccwVideoRegion[data-gaussian=true] #ccwVideo{object-fit:contain!important}
+#ccwFrame .ccw-preview-gradient{display:none!important}
+#ccwFrame .ccw-preview-text{text-shadow:1px 1px 2px #000,0 0 4px #000;text-align:center!important}
+.ccw-preview-options{display:flex;gap:7px;align-items:center;width:100%;margin:-1px 0 7px}
+.ccw-gaussian-control{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:800;color:#d9e4eb;cursor:pointer}
+.ccw-gaussian-control input{accent-color:#d9ff57;cursor:pointer}
+.ccw-gaussian-control small{color:#91a3b4;font-weight:450;line-height:1.3}
+@media (max-width:800px){.ccw-gaussian-control{flex-wrap:wrap}.ccw-color-popover{right:auto;left:0}}
