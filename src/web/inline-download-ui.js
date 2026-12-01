@@ -121,7 +121,7 @@ function changeTextXY(x,y){
  emitChanged();
 }
 $('ccwCenterText').addEventListener('click',()=>{
- state.position='center';state.x=50;state.y=50;
+ state.position='center';state.x=50;state.y=50;state.advanced=true;
  updatePreview();setStatus('본문을 캐러셀 정중앙(가로 50% · 세로 50%)에 정렬했어.');
 });
 $('ccwResetStyle').addEventListener('click',()=>{
