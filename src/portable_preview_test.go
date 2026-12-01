@@ -30,8 +30,10 @@ func TestPortablePreviewHasOwnAddressAndFiles(t *testing.T) {
     if strings.Contains(strings.ToLower(installedExePath()), "test2") || !strings.Contains(strings.ToLower(installedExePath()), "preview") {
         t.Fatal("preview updater directory overlaps TEST2")
     }
-    if installAndRelaunch() {
-        t.Fatal("preview must never invoke install-and-relaunch")
+    // Preview now installs to this independent directory when launched as a
+    // Windows app. Never call the actual install helper from a Go test runner.
+    if !strings.HasPrefix(installedExePath(), filepath.Join(root,"Programs","ClipCatch-Preview-V2")) {
+        t.Fatal("preview automatic updater escaped its own per-user directory")
     }
     if err := validateBuildIdentity(buildIdentity{App: runtimeAppID(), Channel: appChannel, Version: "2.0.1-test.8"}); err != nil {
         t.Fatal("preview build identity rejected", err)
@@ -42,9 +44,11 @@ func TestPortablePreviewHasOwnAddressAndFiles(t *testing.T) {
     if h.Code != 200 || !strings.Contains(h.Body.String(), "clipcatch-preview-v2") {
         t.Fatalf("preview health missing: %d %s", h.Code, h.Body.String())
     }
-    if check, _ := a.beginAppUpdateCheck(false, false); check != nil {
-        t.Fatal("preview must not attempt in-app upgrades to TEST2 or stable releases")
-    }
+    a.state.AppUpdate.Status="current"
+    a.requireStartupCheck=false
+    if check, reason := a.beginAppUpdateCheck(false, false); check == nil || reason!="" {
+        t.Fatalf("Preview should check only its own prerelease: %s",reason)
+    }else{check.cancel()}
     if a.updateRequiredLocked() {
         t.Fatal("preview must never gate new downloads for released stable binaries")
     }
