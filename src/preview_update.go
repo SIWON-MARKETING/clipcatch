@@ -90,7 +90,7 @@ func fetchLatestPreviewReleaseContext(ctx context.Context)(verifiedRelease,error
     if err!=nil{return verifiedRelease{},err}
     defer resp.Body.Close()
     if resp.StatusCode!=200{return verifiedRelease{},updateHTTPError(resp,"Preview GitHub releases",time.Now())}
-    b,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20+1))
+    b,err:=io.ReadAll(io.LimitReader(resp.Body,(2<<20)+1))
     if err!=nil{return verifiedRelease{},err}
     if len(b)>2<<20{return verifiedRelease{},errors.New("Preview release metadata exceeds limit")}
     var releases []githubRelease
