@@ -101,7 +101,9 @@ func TestPreviewNativeCrossPC(t *testing.T) {
 		if i > 0 && (!strings.Contains(string(probe), `"width": 1080`) || !strings.Contains(string(probe), `"height": 1350`)) {
 			t.Fatalf("Wrong carousel size: %s", probe)
 		}
-		pcm := run("-hide_banner", "-loglevel", "error", "-i", file, "-vn", "-t", "0.2", "-ac", "1", "-ar", "8000", "-f", "s16le", "-")
+		// The source is only 1.2 seconds, so decode the whole short audio track.
+		// Avoid a Windows FFmpeg command-line duration parser rejecting "0.2".
+		pcm := run("-hide_banner", "-loglevel", "error", "-i", file, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-")
 		audible := false
 		for _, b := range pcm {
 			if b != 0 {
