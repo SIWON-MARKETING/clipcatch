@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.17')
+html=html.replace('__APP_VERSION__','2.0.1-test.18')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.17','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.18','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -78,6 +78,19 @@ with sync_playwright() as p:
     assert page.locator('#ccwFontSize').get_attribute('type')=='number'
     page.locator('#ccwCopy').fill('아래에서 나온 새로운 소식\n두 번째 줄의 본문')
     expect(page.locator('#ccwPreviewText')).to_contain_text('아래에서 나온')
+    # The video overlay is Bridge C (14px black outline) even though we keep
+    # the user's prior full-card geometry and font-size controls unchanged.
+    outline=page.locator('#ccwPreviewText').evaluate("""el=>{
+      const frame=document.querySelector('#ccwFrame').getBoundingClientRect().width;
+      const c=getComputedStyle(el);
+      return {stroke:parseFloat(c.webkitTextStrokeWidth),expected:14*frame/1080,
+        color:c.webkitTextStrokeColor,order:c.paintOrder}
+    }""")
+    assert abs(outline['stroke']-outline['expected'])<0.1 and outline['stroke']>0,outline
+    assert outline['color']=='rgb(17, 17, 17)' and outline['order']=='stroke fill',outline
+    for button in ('#ccwTrimOnly','#ccwCreateCarousel'):
+        actual=page.locator(button).evaluate("(el)=>getComputedStyle(el).backgroundColor")
+        assert actual=='rgb(217, 255, 87)',(button,actual)
     assert page.locator('#ccwInlineNumber').count()==0,'Yellow number must not be inserted'
     expect(page.locator('#ccwChooseLocal')).to_be_hidden()
     # Verify effective geometry, including the expanded editor selector.
@@ -159,6 +172,8 @@ with sync_playwright() as p:
     expected_center=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
     assert expected_center>68,('Body center must be in lower caption region, not canvas center',expected_center)
     assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
+    style=page.locator('#ccwPreviewText').evaluate("(el)=>getComputedStyle(el).webkitTextStrokeColor")
+    assert style=='rgb(17, 17, 17)',style
     page.locator('#ccwViewportDetails').evaluate("(el)=>el.open=true")
     page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
