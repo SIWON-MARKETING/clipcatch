@@ -34,7 +34,9 @@ type segmentSpec struct {
     Color string `json:"color"`
     X float64 `json:"x"`
     Y float64 `json:"y"`
-    Fit string `json:"fit"`
+    Fit string `json:"fit"` // legacy input; Preview carousel always fills its video region
+    ViewX *float64 `json:"view_x,omitempty"` // 0=left, 50=center, 100=right
+    ViewY *float64 `json:"view_y,omitempty"` // 0=top, 50=center, 100=bottom
 }
 
 func (s *segmentSpec) validate() error {
@@ -53,16 +55,40 @@ func (s *segmentSpec) validate() error {
             if unicode.IsControl(r) { return errors.New("본문에 지원하지 않는 제어 문자가 있어") }
         }
         if !s.Advanced {
-            s.Size,s.Color,s.X,s.Y,s.Fit = 76,"#ffffff",50,72,"contain"
+            s.Size,s.Color,s.X,s.Y,s.Fit = 76,"#ffffff",50,72,"cover"
         } else {
             if s.Size < 40 || s.Size > 110 || !regexp.MustCompile("^#[0-9a-fA-F]{6}$").MatchString(s.Color) ||
                 math.IsNaN(s.X) || math.IsNaN(s.Y) || s.X < 10 || s.X > 90 || s.Y < 15 || s.Y > 90 ||
                 (s.Fit != "contain" && s.Fit != "cover") {
-                return errors.New("세부 편집 값이 허용 범위를 벗어났어")
+                return errors.New("편집 값이 허용 범위를 벗어났어")
+            }
+        }
+        for _,v:=range []*float64{s.ViewX,s.ViewY}{
+            if v!=nil && (math.IsNaN(*v)||math.IsInf(*v,0)||*v<0||*v>100) {
+                return errors.New("영상 뷰포인트 위치는 0~100 사이로 지정해 줘")
             }
         }
     }
     return nil
+}
+// Optional focus values keep legacy API requests centered, while allowing
+// explicit 0%/100% viewport positions for the new in-page controls.
+func (s *segmentSpec) viewpoint()(float64,float64) {
+    x,y:=50.0,50.0
+    if s!=nil {
+        if s.ViewX!=nil {x=*s.ViewX}
+        if s.ViewY!=nil {y=*s.ViewY}
+    }
+    return x,y
+}
+// Fill the entire visible video region without black letterboxes. Video
+// remains proportional; any mismatch is cropped at the user's focus point.
+// The solid caption area remains below the visible video.
+func carouselFillFilter(photoY int, x,y float64)string {
+    h:=strconv.Itoa(photoY)
+    return "scale=1080:"+h+":force_original_aspect_ratio=increase,"+
+        "crop=1080:"+h+":"+fmt.Sprintf("(iw-ow)*%.6f:(ih-oh)*%.6f",x/100,y/100)+
+        ",pad=1080:1350:0:0:color=0x0e0e10"
 }
 
 func segmentStamp(s int) string {
@@ -362,23 +388,31 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     defer os.RemoveAll(work)
     if err=copyFileSimple(font,filepath.Join(work,"localfont"+filepath.Ext(font)));err!=nil{return "",err}
     fontName:="localfont"+filepath.Ext(font)
-    if err=os.WriteFile(filepath.Join(work,"caption.txt"),[]byte(s.Caption),0600);err!=nil{return "",err}
-    // Always show the complete frame, centered with letterboxes if needed.
-    // The lower caption panel is solid black: no crop and no gradient.
-    photoH:=strconv.Itoa(photoY)
-    geometry:="scale=1080:"+photoH+":force_original_aspect_ratio=decrease,"+
-        "pad=1080:"+photoH+":(ow-iw)/2:(oh-ih)/2:color=0x0e0e10,"+
-        "pad=1080:1350:0:0:color=0x0e0e10"
-    base:="[0:v]"+geometry+",setsar=1,fps=30,format=yuv420p"
-    textX:="(w-text_w)/2"
-    if s.Advanced{textX=fmt.Sprintf("(w*%.5f)-(text_w/2)",s.X/100)}
-    if s.Advanced{textY=int(math.Round(s.Y/100*1350))}
-    lineSpacing:=int(math.Round(float64(size)*0.2))
+    // Every line has an independent center anchor. FFmpeg drawtext otherwise
+    // left-aligns the second line even when the multi-line text box is centered.
+    lines:=strings.Split(s.Caption,"\n")
+    vx,vy:=s.viewpoint()
+    base:="[0:v]"+carouselFillFilter(photoY,vx,vy)+",setsar=1,fps=30,format=yuv420p"
+    lineSpacing:=int(math.Round(float64(size)*1.2))
+    textYAnchor:=textY
+    if s.Advanced {
+        textYAnchor=int(math.Round(s.Y*13.5))-int(math.Round(float64(len(lines)*lineSpacing)/2))
+    }
+    textYAnchor=max(0,min(1350-len(lines)*lineSpacing,textYAnchor))
+    focusX:=50.0
+    if s.Advanced {focusX=s.X}
+    textX:=fmt.Sprintf("(w*%.6f)-(text_w/2)",focusX/100)
     colorHex:=strings.TrimPrefix(s.Color,"#")
-    if !regexp.MustCompile("^[0-9a-fA-F]{6}$").MatchString(colorHex) {return "",errors.New("bad caption color")}
-    base+=",drawtext=fontfile="+fontName+":textfile=caption.txt:expansion=none"+
-        ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
-        ":line_spacing="+strconv.Itoa(lineSpacing)+":x="+textX+":y="+strconv.Itoa(textY)+"[outv]"
+    if !regexp.MustCompile("^[0-9a-fA-F]{6}$").MatchString(colorHex){return "",errors.New("bad caption color")}
+    for i,line:=range lines {
+        if line=="" {continue}
+        label:=fmt.Sprintf("caption-%02d.txt",i)
+        if err=os.WriteFile(filepath.Join(work,label),[]byte(line),0600);err!=nil{return "",err}
+        base+=",drawtext=fontfile="+fontName+":textfile="+label+":expansion=none"+
+            ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
+            ":x="+textX+":y="+strconv.Itoa(textYAnchor+i*lineSpacing)
+    }
+    base+="[outv]"
     temp:=filepath.Join(work,"carousel.mp4")
     args:=[]string{"-hide_banner","-loglevel","error","-y","-i",source}
     mapAudio:="0:a:0?"
