@@ -112,7 +112,7 @@ with sync_playwright() as p:
     assert posted[0]['start_seconds']==80 and posted[0]['end_seconds']==115 and posted[0]['kind']=='clip'
     page.locator('#ccwCreateCarousel').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
-    assert len(posted)==2 and posted[1]['kind']=='carousel' and '본문' in posted[1]['caption'],posted
+    assert len(posted)==2 and posted[1]['kind']=='carousel' and '첫 줄' in posted[1]['caption'],posted
     assert posted[1]['size']==90 and posted[1]['x']==50 and posted[1]['y']==50,posted
     assert posted[1]['position']=='center' and posted[1]['color']=='#c83264',posted
     assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover',posted
