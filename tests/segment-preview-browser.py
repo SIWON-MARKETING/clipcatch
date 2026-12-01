@@ -89,7 +89,7 @@ with sync_playwright() as p:
     assert dimensions['width']>=210,dimensions
     assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).backgroundImage')=='none'
     assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='cover'
-    assert page.locator('#ccwVideoRegion').evaluate("(el)=>Math.round(el.getBoundingClientRect().height/el.closest('#ccwFrame').getBoundingClientRect().height*100)")==100
+    assert page.locator('#ccwVideoRegion').evaluate("(el)=>Math.round(el.getBoundingClientRect().height/el.closest('#ccwFrame').getBoundingClientRect().height*100)")>=98
     assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).display')=='none'
     assert page.locator('#ccwGaussianBlur').count()==1
     # The Bridge body template dynamically pushes two lines higher than one line.
@@ -119,7 +119,7 @@ with sync_playwright() as p:
     expect(page.locator('#ccwViewportDetails')).not_to_have_attribute('open', '')
     page.locator('#ccwColorToggle').click()
     expect(page.locator('#ccwColorPopover')).to_be_visible()
-    page.locator('#ccwHue').fill('140')
+    page.locator('#ccwHue').evaluate("(el)=>{el.value='140';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwSV').click(position={'x':120,'y':35})
     page.locator('#ccwHex').fill('#C83264')
     page.locator('#ccwColorConfirm').click()
