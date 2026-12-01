@@ -354,7 +354,8 @@
       if (clean) {link.href=clean;link.target='_blank';link.rel='noopener noreferrer';link.title='원본 게시물 열기';}
       left.appendChild(link);top.appendChild(left);
       const status = document.createElement('div');status.className='job-status '+j.status;
-      toText(status,({queued:'대기',downloading:'다운로드 중',done:'완료',error:'실패',cancelled:'취소됨'})[j.status]||j.status);top.appendChild(status);elem.appendChild(top);
+      const statusLabel=({queued:'대기',downloading:'다운로드 중',done:'완료',error:'실패',cancelled:'취소됨'})[j.status]||j.status;
+       toText(status,statusLabel+(j.status==='done'&&j.task==='segment'&&j.duration_seconds>0?' · '+Number(j.duration_seconds).toFixed(1)+'초':''));top.appendChild(status);elem.appendChild(top);
       if (j.status === 'downloading') {
         const meter = document.createElement('div');meter.className='meter';const fill = document.createElement('div');fill.style.width = Math.max(0,Math.min(100,j.percent||0))+'%';meter.appendChild(fill);elem.appendChild(meter);
       }
@@ -402,7 +403,7 @@
       return elem;
     }
     function jobSignature(jobs) {
-      return JSON.stringify(jobs.map(j=>[j.id,j.status,j.percent,j.detail,j.title,j.file,j.auth_required,j.speed,j.time,j.redownload,j.error_code,j.error_title,j.error_advice]));
+      return JSON.stringify(jobs.map(j=>[j.id,j.status,j.percent,j.detail,j.title,j.file,j.auth_required,j.speed,j.time,j.redownload,j.error_code,j.error_title,j.error_advice,j.duration_seconds]));
     }
     function paintJobList(target, jobs, emptyMessage) {
       const fragment=document.createDocumentFragment();
