@@ -81,7 +81,7 @@ func TestPreviewDurationReportedForNormalAndSegmentDownloads(t *testing.T){
     if p:=filepath.Join(os.Getenv("LOCALAPPDATA"),"Programs","ClipCatch-Test2");p==""{t.Fatal("unexpected empty path")}
 }
 
-func TestPreviewUpdateUIIsNonModalAndOnlyPreview(t *testing.T) {
+func TestPreviewUpdateUIUsesModalBeforeWorkAndNoticeDuringEdit(t *testing.T) {
   oldChannel := appChannel
   defer func(){appChannel=oldChannel}()
   appChannel = "preview"
@@ -97,7 +97,7 @@ func TestPreviewUpdateUIIsNonModalAndOnlyPreview(t *testing.T) {
   a.mux.ServeHTTP(js,httptest.NewRequest("GET","/preview-manual-update.js",nil))
   if js.Code != 200 {t.Fatalf("Preview update UI unavailable: %d",js.Code)}
   body := js.Body.String()
-  for _, token := range []string{"clipcatch-preview-deferred-update","hasDraft","visibilitychange","update_next_check_at","다음 실행 시 업데이트","/api/install-app-update"} {
+  for _, token := range []string{"clipcatch-preview-deferred-update","hasDraft","visibilitychange","update_next_check_at","다음 실행 시 업데이트","/api/install-app-update","previewUpdateFullDialog","showModal()","previewUpdateNotice","beforeWorkClick","isWorkProtected"} {
     if !strings.Contains(body,token) {t.Errorf("Missing Preview safety flow: %s",token)}
   }
   appChannel = "stable"
