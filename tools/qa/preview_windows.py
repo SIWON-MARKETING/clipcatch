@@ -41,7 +41,7 @@ root = Path(tempfile.mkdtemp(prefix='preview-clean-windows-'))
 profile = root / 'New User 한글'
 env = {k: v for k, v in os.environ.items() if not k.startswith('CLIPCATCH_')}
 env.update(LOCALAPPDATA=str(profile / 'local'), APPDATA=str(profile / 'roaming'),
-           USERPROFILE=str(profile), CLIPCATCH_NO_BROWSER='1')
+           USERPROFILE=str(profile), CLIPCATCH_NO_BROWSER='1', CLIPCATCH_PORTABLE='1')
 # The app sees only normal OS executables, not CI's Go/Python/Node toolchains.
 env['PATH'] = os.pathsep.join([str(Path(os.environ['SystemRoot']) / 'System32'), os.environ['SystemRoot']])
 for key in ['LOCALAPPDATA', 'APPDATA', 'USERPROFILE']:
