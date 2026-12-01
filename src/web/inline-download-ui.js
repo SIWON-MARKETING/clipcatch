@@ -59,9 +59,12 @@ function updatePreview(){
  label.style.color=state.advanced?state.color:'#ffffff';
  label.style.textAlign='center';label.style.whiteSpace='pre-wrap';
  label.style.lineHeight='1.2';label.style.width=(1008/1080*100)+'%';
+ // Bridge/video-overlay C is the relevant source for readable white captions
+ // on full-frame footage; A's plain body copy has no outline.
+ // Native renderer: #111111 stroke width 14, stroke BEFORE white glyph fill.
  label.style.fontWeight='400';label.style.letterSpacing='normal';
- label.style.webkitTextStroke='0px transparent';
- label.style.paintOrder='normal';label.style.textShadow='none';
+ label.style.webkitTextStroke=(14*width/1080).toFixed(3)+'px #111111';
+ label.style.paintOrder='stroke fill';label.style.textShadow='none';
  const custom=state.position==='custom';
  label.style.left=(custom?state.x:50)+'%';
  label.style.top=(custom?state.y:(g.bodyY+g.textHeight/2)/1350*100)+'%';
