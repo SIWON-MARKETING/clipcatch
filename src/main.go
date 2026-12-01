@@ -209,10 +209,15 @@ func (a *App) routes() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		html := strings.ReplaceAll(strings.Replace(string(b), "</body>", "<script src=\"/premiere.js\"></script><script src=\"/quality.js\"></script><script src=\"/workspace-tabs.js\"></script><script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script></body>", 1), "__APP_VERSION__", appVersion)
+        // Manual Preview updates must never open the mandatory startup wall
+        // or automatically poll on focus, click, timer, or app startup.
+        if isPreviewBuild() {
+            html = strings.Replace(html, "<script src=\"/startup-update.js\"></script>", "", 1)
+        }
 		if isTrialBuild() {
 			html = strings.Replace(html, "</body>", "<script src=\"/inline-download-ui.js\"></script></body>", 1)
 			if isPreviewBuild() {
-				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script></body>", 1)
+				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script><script src=\"/preview-manual-update.js\"></script></body>", 1)
 			}
 		}
 		_, _ = w.Write([]byte(html))
@@ -608,14 +613,24 @@ func (a *App) setSetup(phase, message, errText string, pct float64) {
 }
 
 func (a *App) mutateJob(id string, fn func(*Job)) {
-	a.mu.Lock()
-	for _, j := range a.state.Jobs {
-		if j.ID == id {
-			fn(j)
-			break
-		}
-	}
-	a.mu.Unlock()
+    a.mu.Lock()
+    for _, j := range a.state.Jobs {
+        if j.ID != id {continue}
+        before:=j.Status
+        fn(j)
+        // Duration is recorded for every kind of download, not only Preview
+        // section jobs. Start at actual processing (not queue waiting).
+        if j.Status=="downloading" && j.StartedAt==0 {
+            j.StartedAt=time.Now().UnixMilli()
+        }
+        if j.Status=="done" && before!="done" {
+            if j.StartedAt==0 {j.StartedAt=time.Now().UnixMilli()}
+            elapsed:=float64(time.Now().UnixMilli()-j.StartedAt)/1000
+            j.DurationSeconds=math.Round(max(0,elapsed)*10)/10
+        }
+        break
+    }
+    a.mu.Unlock()
 }
 func (a *App) getJob(id string) *Job {
 	a.mu.Lock()
@@ -662,6 +677,9 @@ func (a *App) runReadyJob(id string) {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+    a.mutateJob(id, func(j *Job) {
+        if j.StartedAt==0 {j.StartedAt=time.Now().UnixMilli()}
+    })
 	a.runDownload(id)
 	a.saveHistory()
 }
@@ -1583,11 +1601,15 @@ func main() {
 		return
 	}
 	a := newApp(dataDir, savedir)
-	a.requireStartupCheck = a.state.AppUpdate.Status == "checking"
+    if isPreviewBuild() {
+        // Cached updates remain advisory. Only an explicit button press checks.
+        a.state.AppUpdate=UpdateInfo{Status:"current",Latest:appVersion,Detail:"업데이트 버튼을 누르면 새 시험판을 확인하고 설치해."}
+    }
+	a.requireStartupCheck = !isPreviewBuild() && a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
-	go a.watchAppUpdates()
+    if !isPreviewBuild() {go a.watchAppUpdates()}
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)
