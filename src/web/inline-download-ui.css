@@ -139,3 +139,23 @@
  .ccw-quickgrid{grid-template-columns:minmax(0,1fr)}
  .ccw-setting-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Preview test.13: synchronized color picker / hexadecimal / decimal RGB. */
+.ccw-setting-grid input[type=text]{
+ width:100%;min-width:0;min-height:39px;
+ background:#0c151d;border:1px solid #45586a;border-radius:8px;
+ color:#fff;font:800 15px Consolas,monospace;padding:7px 9px;
+}
+.ccw-setting-grid input[aria-invalid=true]{border-color:#e68189}
+.ccw-rgb-control{
+ grid-column:1/-1;border:1px solid #425566;border-radius:9px;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;
+ margin:0;padding:7px 9px 10px;min-width:0;
+}
+.ccw-rgb-control legend{font-size:11px;font-weight:800;color:#d7e4ed;padding:0 4px}
+.ccw-rgb-control label{min-width:0;display:flex;flex-direction:column;gap:5px}
+.ccw-rgb-control input[type=number]{width:100%}
+.ccw-style-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+#ccwCenterText{border-color:#6e923d;color:#d9ff57}
+.ccw-preview-frame .ccw-preview-text{text-align:center!important;white-space:pre-wrap}
