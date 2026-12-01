@@ -223,7 +223,7 @@ window.ClipCatchTrimUI={
  parseTime:timeParse,formatTime:timeFormat,range,getDraft:()=>({
   mode:state.mode,start:$('ccwStart').value,end:$('ccwEnd').value,
   body:state.body,advanced:state.advanced,size:state.size,color:state.color,
-  x:state.x,y:state.y,position:state.position,fit:'cover',viewX:state.viewX,viewY:state.viewY
+  x:state.x,y:state.y,position:state.position,fit:'contain',viewX:state.viewX,viewY:state.viewY
  }),geometry,refresh:updatePreview,setStatus
 };
 modeChange('full');refreshRange();updatePreview();
