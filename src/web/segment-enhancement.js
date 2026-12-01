@@ -25,7 +25,7 @@
       // If a field starts at 0, the first typed digit replaces it.
       // Also normalize pasted/typed leading zeroes (e.g. 0165 -> 165).
       field.addEventListener('input',()=>{
-        if(/^0+\\d+$/.test(field.value))field.value=field.value.replace(/^0+(?=\\d)/,'');
+        if(/^0+\d+$/.test(field.value))field.value=field.value.replace(/^0+(?=\d)/,'');
         syncClock();
       });
       field.addEventListener('blur',()=>{
@@ -35,7 +35,7 @@
         syncClock();
       });
       field.addEventListener('keydown',ev=>{
-        if(/^\\d$/.test(ev.key)&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&field.value==='0'){
+        if(/^\d$/.test(ev.key)&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&field.value==='0'){
           ev.preventDefault();field.value=ev.key;syncClock();return;
         }
         if(ev.key==='ArrowRight'&&i<2){ev.preventDefault();$('ccw'+prefix+['Minute','Second'][i]).focus();}
