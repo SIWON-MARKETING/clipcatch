@@ -155,7 +155,7 @@ test('preview caption has no bottom or right anchor and optional viewport is com
 test('five preset swatches plus HSV saturation, hue and cancel/confirm picker',()=>{
  const {create,win}=fakeUI();
  const source=readFileSync(new URL('../src/web/inline-download-ui.js',import.meta.url),'utf8');
- const colors=[...source.matchAll(/data-ccw-color/g)];
+ const colors=[...source.matchAll(/ccw-color-swatch/g)];
  assert.equal(colors.length,5,'only five recommended colors remain');
  create('ccwColorPopover').hidden=true;
  create('ccwColorToggle').click();
