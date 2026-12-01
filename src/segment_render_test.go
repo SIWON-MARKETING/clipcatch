@@ -118,6 +118,20 @@ func TestSegmentFFmpegLocalCarouselEndToEnd(t *testing.T) {
       !strings.Contains(string(data),`"height": 1350`) {
        t.Fatalf("wrong 1080x1350 H264 AAC output: %s",data)
     }
+    // The bottom part of the video must NOT be a solid caption panel.
+    // Even the pixels below the caption anchor should contain live footage.
+    frame:=exec.Command(ff,"-hide_banner","-loglevel","error","-ss","0.3",
+       "-i",file,"-vf","crop=1:1:20:1320,format=rgb24",
+       "-frames:v","1","-f","rawvideo","-")
+    pixel,e:=frame.Output()
+    if e!=nil||len(pixel)!=3{t.Fatalf("bottom image pixel missing: %v %v",pixel,e)}
+    if pixel[0]<20&&pixel[1]<20&&pixel[2]<20{
+        t.Fatalf("bottom caption should OVERLAY footage, not a black box: %v",pixel)
+    }
+    blur:=*spec;blur.GaussianBlur=true
+    blurred,e:=a.renderSegmentCarousel(ctx,"test-blur",ff,input,&blur,1.2,true)
+    if e!=nil{t.Fatalf("Gaussian optional render failed: %v",e)}
+    if e=verifySegmentMP4(ctx,ff,blurred,1.2,true);e!=nil{t.Fatal(e)}
     fmt.Println("PASS: 1.2-second local source -> 1080x1350 H264/AAC video file")
 }
 
