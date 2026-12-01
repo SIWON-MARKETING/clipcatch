@@ -500,7 +500,15 @@ func carouselCaptionDrawText(fontName,label,colorHex string,size int,textX strin
 }
 
 func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s *segmentSpec,duration float64,hasAudio bool)(string,error){
+    return a.renderSegmentCarouselWithEncoder(parent,id,ff,source,s,duration,hasAudio,"cpu")
+}
+
+// Used by the explicit benchmark to measure the very same filters and
+// publication path with other encoders. Production always passes "cpu".
+func (a *App) renderSegmentCarouselWithEncoder(parent context.Context,id,ff,source string,s *segmentSpec,duration float64,hasAudio bool,encoder string)(string,error){
     if s==nil{return "",errors.New("no segment options")}
+    encoderArgs:=segmentCarouselEncoderArgs(encoder)
+    if len(encoderArgs)==0{return "",errors.New("unsupported benchmark encoder")}
     font,ok:=installedPopFont();if !ok{return "",errors.New("POP font not installed")}
     size,_,textY,_,err:=segmentBodyLayout(s)
     if err!=nil{return "",err}
@@ -539,8 +547,9 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
         mapAudio="1:a:0"
     }
     args=append(args,"-filter_complex",base,"-map","[outv]","-map",mapAudio,
-        "-t",fmt.Sprintf("%.3f",duration),"-c:v","libx264","-preset","veryfast",
-        "-crf","21","-pix_fmt","yuv420p","-r","30",
+        "-t",fmt.Sprintf("%.3f",duration))
+    args=append(args,encoderArgs...)
+    args=append(args,"-r","30",
         "-c:a","aac","-profile:a","aac_low","-b:a","128k","-ar","48000","-ac","2",
         "-movflags","+faststart","-shortest",temp)
     ctx,cancel:=context.WithTimeout(parent,2*time.Hour);defer cancel()
