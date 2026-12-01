@@ -56,6 +56,8 @@ type Job struct {
 	OutputMode         string           `json:"output_mode,omitempty"`
 	Task               string           `json:"task,omitempty"`
 	Segment            *segmentSpec     `json:"segment,omitempty"`
+	StartedAt          int64            `json:"started_at,omitempty"`
+	DurationSeconds    float64          `json:"duration_seconds,omitempty"`
 	OriginalFile       string           `json:"original_file,omitempty"`
 	EditReady          bool             `json:"edit_ready,omitempty"`
 	Stage              string           `json:"stage,omitempty"`
