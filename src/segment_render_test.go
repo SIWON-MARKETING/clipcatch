@@ -272,3 +272,22 @@ func TestPreviewBridgeABodyFontAndOverlayMetrics(t *testing.T){
         t.Fatal("Caption center must stay in bottom text region")
     }
 }
+
+
+func TestPreviewBridgeVideoCaptionBlackStroke(t *testing.T){
+    // Check the exact source expression used by the MP4 renderer, not just
+    // browser CSS. Bridge C uses stroke width 14 centered and color #111111;
+    // FFmpeg draws the visible outer 7px before the text fill.
+    got:=carouselCaptionDrawText("localfont.otf","caption-00.txt","FFFFFF",76,
+        "(w*0.500000)-(text_w/2)",930)
+    for _,want:=range []string{
+        ",drawtext=fontfile=localfont.otf",
+        ":fontcolor=0xFFFFFF:fontsize=76",
+        ":borderw=7:bordercolor=0x111111",
+        ":x=(w*0.500000)-(text_w/2):y=930",
+    } {
+        if !strings.Contains(got,want) {
+            t.Fatalf("Bridge-style black outline missing from render filter: want %q in %q",want,got)
+        }
+    }
+}
