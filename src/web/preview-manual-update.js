@@ -103,6 +103,11 @@ async function api(path,body){
 function renderUpdate(st){
  state=st;
  if(st?.channel!=='preview')return;
+ if(st.app_update?.status==='error'&&installing){
+  installing=false;
+  installFailure=st.app_update.detail||'설치에 실패했어요. 업데이트 확인을 다시 실행해 주세요.';
+  feedback.textContent=installFailure;
+ }
  if(st.app_update?.status==='current'){
   if(!installing&&storage.get()===st.version)storage.clear(); // Do not erase deferral while a fresh release check is pending.
   hideUpdate();return;
@@ -166,10 +171,12 @@ async function install(confirmDraft){
  installing=true;installFailure='';
  fullInstall.disabled=true;smallNow.disabled=true;smallLater.disabled=true;
  const requestedVersion=state.app_update.latest;
+ let accepted=false;
  try{
   const fresh=await api('/api/state');
   if(!isAvailable(fresh)||fresh.app_update.latest!==requestedVersion||!canInstall(fresh))throw Error('진행 중인 작업이 있거나 업데이트 정보가 변경됐어요.');
   await api('/api/install-app-update',{});
+  accepted=true;
   storage.clear();feedback.textContent='업데이트 설치를 시작했어요.';
  }catch(error){
   installFailure=error.message||'업데이트 설치에 실패했어요.';
@@ -177,7 +184,9 @@ async function install(confirmDraft){
   fullError.textContent=installFailure;
   smallInfo.textContent=installFailure;
  }finally{
-  installing=false;
+  // Keep the update screen disabled after the installer accepts the command.
+  // The process will restart or report its own error/rollback state.
+  if(!accepted)installing=false;
   if(state)renderUpdate(state);
  }
 }
@@ -219,6 +228,8 @@ function activity(event){
 }
 function beforeWorkClick(event){
  const target=event.target;
+ // Navigating to start new work ends a finished/idle editing session.
+ if(event.isTrusted&&target?.closest?.('.workspace-tabs [role=tab]')&&!hasDraft()&&!hasActiveJobs(state))editingStarted=false;
  if(!event.isTrusted||!isAvailable(state)||paused||isWorkProtected(state))return;
  if(target?.closest?.('.workspace-tabs [role=tab],#ccwPart,#ccwAll,#downloadBtn,#ccwTrimOnly,#ccwCreateCarousel')){
   event.preventDefault();event.stopImmediatePropagation();
