@@ -35,17 +35,17 @@ function setStatus(message,error=false){
  const box=$('ccwInlineStatus');box.hidden=false;box.textContent=message;box.dataset.error=String(error);
 }
 function approxWidth(line,size){
- return Array.from(line).reduce((n,ch)=>n+(ch===' '?0.34:ch.codePointAt(0)<128?0.55:1)*size,0);
+ return Array.from(line).reduce((n,ch)=>n+(ch===' '?0.34:ch.codePointAt(0)<128?0.55:1)*size,0)*0.97;
 }
 // Mirror the FFmpeg caption panel's sizing logic so the on-page preview matches.
 function geometry(body){
  const lines=String(body||' ').replace(/\r/g,'').split('\n');
  let size=state.advanced?state.size:76;
- if(!state.advanced)while(size>40&&lines.some(l=>approxWidth(l,size)>1008))size-=2;
- const lineHeight=Math.round(size*1.2);
- const textHeight=Math.ceil(lines.length*size*1.2);
- const photoY=1350-(18+textHeight+58);
- return {size,photoY,bodyY:photoY+18,textHeight,lineHeight};
+ if(!state.advanced)while(size>40&&lines.some(l=>approxWidth(l,size)>980))size-=2;
+ const lineHeight=Math.round(size*1.1);
+ const textHeight=Math.ceil(lines.length*size*1.1);
+ const photoY=1350-(textHeight+72);
+ return {size,photoY,bodyY:photoY,textHeight,lineHeight};
 }
 function updatePreview(){
  const txt=state.body.trim(),g=geometry(txt);
@@ -58,7 +58,10 @@ function updatePreview(){
  label.style.fontSize=(g.size*width/1080).toFixed(2)+'px';
  label.style.color=state.advanced?state.color:'#ffffff';
  label.style.textAlign='center';label.style.whiteSpace='pre-wrap';
- label.style.lineHeight='1.2';label.style.width=(1008/1080*100)+'%';
+ label.style.lineHeight='1.1';label.style.width=(980/1080*100)+'%';
+ label.style.fontWeight='400';label.style.letterSpacing='-0.03em';
+ label.style.webkitTextStroke=(14*width/1080).toFixed(2)+'px #111';
+ label.style.paintOrder='stroke fill';label.style.textShadow='none';
  const custom=state.position==='custom';
  label.style.left=(custom?state.x:50)+'%';
  label.style.top=(custom?state.y:(g.bodyY+g.textHeight/2)/1350*100)+'%';
