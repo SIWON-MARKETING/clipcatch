@@ -197,6 +197,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
@@ -221,8 +222,22 @@ jobs:
           set -euo pipefail
           TAG="preview-v2.0.1-test.11"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::Prerelease $TAG exists. Bump the test version instead of overwriting history."
-            exit 1
+            # The published binary is immutable. Only documentation and this
+            # release workflow may change without bumping the test version.
+            published="$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)"
+            git merge-base --is-ancestor "$published" "$GITHUB_SHA" || {
+              echo "::error::Existing release is not an ancestor of this build"; exit 1;
+            }
+            changed="$(git diff --name-only "$published" "$GITHUB_SHA" | grep -Ev '^(docs/|\\.github/workflows/segment-preview\\.yml$)' || true)"
+            if [ -n "$changed" ]; then
+              echo "::error::Source changed after release; create the next test.N version instead of overwriting $TAG"
+              printf '%s\\n' "$changed"
+              exit 1
+            fi
+            echo "::notice::Prerelease $TAG already exists at $published. Nothing overwritten."
+            gh release view "$TAG" --json tagName,isPrerelease,assets \\
+              --jq '{tag: .tagName, prerelease: .isPrerelease, files: [.assets[].name]}'
+            exit 0
           fi
           gh release create "$TAG" \
             dist-preview/ClipCatch-Preview-V2.exe \
@@ -233,5 +248,5 @@ jobs:
             --notes-file docs/test-builds/2.0.1-test.11.md \
             --prerelease \
             --latest=false
-          gh release view "$TAG" --json tagName,isPrerelease,isLatest,assets \
-            --jq '{tag: .tagName, prerelease: .isPrerelease, latest: .isLatest, files: [.assets[].name]}'
+          gh release view "$TAG" --json tagName,isPrerelease,assets \
+            --jq '{tag: .tagName, prerelease: .isPrerelease, files: [.assets[].name]}'
