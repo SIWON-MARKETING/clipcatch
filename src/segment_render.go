@@ -130,6 +130,10 @@ func segmentArgs(j *Job, args []string) []string {
     output:="%(title).100B [%(id)s] ["+segmentStamp(s.Start)+"-"+segmentStamp(s.End)+"-"+j.ID+"].%(ext)s"
     out:=append([]string{},args[:len(args)-1]...)
     for i:=0;i+1<len(out);i++ { if out[i]=="-o" {out[i+1]=output;break} }
+    if j.SegmentFallback {
+        // Only our verified per-job temp directory receives the full original.
+        return append(out,"--max-filesize","1G",j.URL)
+    }
     out=append(out,"--download-sections","*"+start+"-"+end,
         // FFmpeg seeks accurately. A later compatibility pass creates
         // a verified H.264/AAC-LC MP4 without changing the original file.
@@ -137,6 +141,28 @@ func segmentArgs(j *Job, args []string) []string {
     return append(out,j.URL)
 }
 
+// Fall back only when yt-dlp/FFmpeg explicitly says that range extraction
+// is unsupported. No fallback for 401/403/auth, expired URLs or network loss.
+// Long videos should never silently trigger huge downloads on weak connections.
+func segmentEligibleForLocalFallback(spec *segmentSpec, diagnostic string) bool {
+    if spec==nil || spec.End>600 || spec.End-spec.Start>120 {return false}
+    line:=strings.ToLower(diagnostic)
+    if strings.Contains(line,"403")||strings.Contains(line,"401")||
+        strings.Contains(line,"login")||strings.Contains(line,"private")||
+        strings.Contains(line,"forbidden")||strings.Contains(line,"copyright")||
+        strings.Contains(line,"network")||strings.Contains(line,"timeout")||
+        strings.Contains(line,"access denied"){return false}
+    return (strings.Contains(line,"section")||strings.Contains(line,"segment"))&&
+        (strings.Contains(line,"unsupported")||strings.Contains(line,"not support")||
+         strings.Contains(line,"unable to download section")||
+         strings.Contains(line,"cannot download section"))
+}
+func segmentSourceInput(source string, full bool,start int)[]string {
+    if full && start>0 {
+        return []string{"-ss",fmt.Sprintf("%d",start),"-i",source}
+    }
+    return []string{"-i",source}
+}
 func (a *App) segmentRoutes(mux *http.ServeMux) {
     mux.HandleFunc("GET /api/segment/preset",func(w http.ResponseWriter,r *http.Request){
         if !isPreviewBuild(){http.NotFound(w,r);return}
@@ -315,7 +341,12 @@ func (a *App) finishSegment(id string,ctx context.Context){
     a.mu.Lock();ff:=a.ffmpeg;a.mu.Unlock()
     duration,audio,e:=probeSegmentVideo(ctx,ff,source)
     if e!=nil {a.segmentFailure(id,"CC-422","구간 영상 형식을 확인하지 못했어.");return}
-    if duration>float64(s.End-s.Start)+4 {
+    if j.SegmentFallback {
+        if duration+0.3<float64(s.End) {
+            a.segmentFailure(id,"CC-423","원본이 선택 구간 끝보다 짧아서 추출을 중단했어.");return
+        }
+        duration=float64(s.End-s.Start)
+    }else if duration>float64(s.End-s.Start)+4 {
         a.segmentFailure(id,"CC-423","선택 구간보다 긴 영상이 저장됐어. 전체 영상으로 잘못 저장되지 않도록 중단했어.");return
     }
     if s.Kind=="clip"&&!audio {
@@ -389,7 +420,11 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
     if err!=nil{return "",err}
     defer os.RemoveAll(work)
     temp:=filepath.Join(work,"section.mp4")
-    args:=[]string{"-hide_banner","-loglevel","error","-y","-i",source,
+    fallback:=a.getJob(id)
+    full:=fallback!=nil&&fallback.SegmentFallback
+    args:=append([]string{"-hide_banner","-loglevel","error","-y"},
+        segmentSourceInput(source,full,s.Start)...)
+    args=append(args,
         "-map","0:v:0","-map","0:a:0?","-t",fmt.Sprintf("%.3f",duration),
         "-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-r","30",
         "-c:a","aac","-profile:a","aac_low","-b:a","128k","-ar","48000","-ac","2",
@@ -452,7 +487,10 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     }
     base+="[outv]"
     temp:=filepath.Join(work,"carousel.mp4")
-    args:=[]string{"-hide_banner","-loglevel","error","-y","-i",source}
+    fallback:=a.getJob(id)
+    full:=fallback!=nil&&fallback.SegmentFallback
+    args:=append([]string{"-hide_banner","-loglevel","error","-y"},
+        segmentSourceInput(source,full,s.Start)...)
     mapAudio:="0:a:0?"
     if !hasAudio{
         args=append(args,"-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=48000")
