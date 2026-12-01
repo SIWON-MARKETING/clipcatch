@@ -257,8 +257,9 @@ func TestPreviewSectionFirstAndSafeFullFallback(t *testing.T){
 
 func TestPreviewBridgeABodyFontAndOverlayMetrics(t *testing.T){
     // SIWON-MARKETING/siwon-owned/backend/owned/image_plan_template.json:
-    // dotbogi-a body font one-mobile-pop, fontSize 76, lineHeight 1.2,
-    // maxWidth 1008, no stroke. It stays A even with full video background.
+    // Keep the previous A-body geometry (POP 76, lineHeight 1.2,
+    // maxWidth 1008); the overlaid text uses the separate C-style 14px
+    // black stroke, asserted by TestPreviewBridgeVideoCaptionBlackStroke.
     x:=&segmentSpec{Start:0,End:5,Kind:"carousel",Caption:"가나다\n마바사\n아자차"}
     if err:=x.validate();err!=nil{t.Fatal(err)}
     size,_,top,_,err:=segmentBodyLayout(x)
