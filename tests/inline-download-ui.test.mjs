@@ -89,7 +89,7 @@ test('HEX and RGB are synchronized and text moves up with every extra line',()=>
  create('ccwHex').value='not-a-color';create('ccwHex').dispatch('input');
  assert.equal(win.ClipCatchTrimUI.getDraft().color,'#ffa4bc','invalid HEX ignored');
 });
-test('draggable text snaps to midpoint; one-click full-card center then restore auto layout',()=>{
+test('draggable text snaps; center action stays within bottom caption area and reset restores auto',()=>{
  const {create,win}=fakeUI();
  create('ccwCopy').value='본문';create('ccwCopy').dispatch('input');
  create('ccwPreviewText').dispatch('pointerdown',{clientX:125,clientY:156});
@@ -102,20 +102,24 @@ test('draggable text snaps to midpoint; one-click full-card center then restore 
  create('ccwCenterText').click();
  let state=win.ClipCatchTrimUI.getDraft();
  assert.equal(state.position,'center');
- assert.equal(state.x,50);assert.equal(state.y,50);
+ assert.equal(state.x,50);assert.equal(state.y,72);
  assert.equal(state.advanced,true);
  create('ccwResetStyle').click();
  state=win.ClipCatchTrimUI.getDraft();
  assert.equal(state.advanced,false);assert.equal(state.position,'auto');
  assert.equal(state.body,'본문');
 });
-test('preview viewpoint changes independently of caption position, output always contain',()=>{
+test('preview viewpoint changes independently of caption position, cover default + Gaussian contain',()=>{
  const {create,win}=fakeUI();
  create('ccwViewX').value='78';create('ccwViewX').dispatch('input');
  create('ccwViewY').value='15';create('ccwViewY').dispatch('input');
  let st=win.ClipCatchTrimUI.getDraft();
  assert.equal(st.viewX,78);assert.equal(st.viewY,15);
- assert.equal(st.x,50);assert.equal(st.fit,'contain');
+ assert.equal(st.x,50);assert.equal(st.fit,'cover');
+ assert.equal(create('ccwVideo').style.objectFit,'cover');
+ create('ccwGaussianBlur').checked=true;create('ccwGaussianBlur').dispatch('change');
+ st=win.ClipCatchTrimUI.getDraft();
+ assert.equal(st.gaussianBlur,true);assert.equal(st.fit,'contain');
  assert.equal(create('ccwVideo').style.objectFit,'contain');
  assert.equal(create('ccwVideo').style.objectPosition,'78% 15%');
  create('ccwResetView').click();
@@ -146,4 +150,26 @@ test('preview caption has no bottom or right anchor and optional viewport is com
  assert.equal(t.style.overflowWrap,'normal');
  assert.equal(t.style.textAlign,'center');
  assert.ok(create('ccwViewportDetails'));
+});
+
+test('five preset swatches plus HSV saturation, hue and cancel/confirm picker',()=>{
+ const {create,win}=fakeUI();
+ const source=readFileSync(new URL('../src/web/inline-download-ui.js',import.meta.url),'utf8');
+ const colors=[...source.matchAll(/data-ccw-color/g)];
+ assert.equal(colors.length,5,'only five recommended colors remain');
+ create('ccwColorPopover').hidden=true;
+ create('ccwColorToggle').click();
+ assert.equal(create('ccwColorPopover').hidden,false);
+ create('ccwHue').value='210';create('ccwHue').dispatch('input');
+ create('ccwSV').dispatch('pointerdown',{clientX:250,clientY:0});
+ let d=win.ClipCatchTrimUI.getDraft();
+ assert.match(d.color,/^#[0-9a-f]{6}$/);
+ assert.notEqual(d.color,'#ffffff');
+ create('ccwColorCancel').click();
+ assert.equal(win.ClipCatchTrimUI.getDraft().color,'#ffffff');
+ create('ccwColorToggle').click();
+ create('ccwHex').value='#2187D5';create('ccwHex').dispatch('input');
+ create('ccwColorConfirm').click();
+ assert.equal(win.ClipCatchTrimUI.getDraft().color,'#2187d5');
+ assert.equal(create('ccwColorPopover').hidden,true);
 });
