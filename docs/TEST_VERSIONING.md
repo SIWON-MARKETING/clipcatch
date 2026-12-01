@@ -24,7 +24,8 @@
 
 ## 현재 시험판 실행파일 (조직 GitHub)
 
-- **권장 시험판**: [ClipCatch Preview V2 test.11 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.11) — CI를 통과한 Windows 빌드가 게시됨. 실제 사용자 PC 검증은 별도.
+- **현재 시험판**: [ClipCatch Preview V2 test.12 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.12) — [CI 전체 통과](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46548682530), Windows/영상 출력/브라우저 검증 성공. 본문 인라인 편집·숫자 글씨·자석 정렬·영상 뷰포인트·다운로드 시간 표시. 실제 사용자 PC 검증은 별도.
+- **이전 시험판**: [test.11 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.11) — 이전 버전으로 보존.
 - **과거 보관용**: [test.10 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.10) — 이전 Windows QA 미통과 버전. 보존/비교용이며 사용 비권장.
 - **정식 운영판**: [Stable Releases](https://github.com/SIWON-MARKETING/clipcatch/releases/latest) — Preview와 별도.
 
