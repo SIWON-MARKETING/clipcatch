@@ -154,4 +154,7 @@ finally:
             process.wait(timeout=10)
     log.close()
     (out / 'clean-windows-results.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+# Windows runner console may default to cp1252; preserve Korean QA output in UTF-8.
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
 print(json.dumps(report, ensure_ascii=False))
