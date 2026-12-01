@@ -21,6 +21,7 @@
 - `2.0.1-test.14`: Preview 브랜치 `test/clipcatch-preview-2.0.1-test.14`, 배포 소스 `b804dcc8a31869822ce54078bab9b8c7cd14691e`, [CI 통과](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46553672052) 후 Pre-release 완료.
 - `2.0.1-test.15`: Preview 브랜치 `test/clipcatch-preview-2.0.1-test.15`, 고정 배포 소스 `e197047a9d7552558832b04530f6e577674e4a47`, [Windows·FFmpeg·브라우저·원격 명령 허브 CI 통과](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46557254035), Pre-release 완료.
 - `2.0.1-test.16`: Preview 브랜치 `test/clipcatch-preview-2.0.1-test.16`, 배포 소스 `31746b50c3c833d3d634ea3f6191af9595a850b7`, [Windows·FFmpeg·Chromium 전체 통합 CI 성공](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46563739996), Pre-release 완료.
+- `2.0.1-test.17`: Preview 브랜치 `test/clipcatch-preview-2.0.1-test.17`, 공식 배포 소스 `5083bd0730e1304f323a48eef86481c35b3070d3`, [Windows·FFmpeg·Chromium 통합 CI 성공](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46566786196), Pre-release 완료.
 
 ## 버전별 기록
 
@@ -30,13 +31,14 @@
 - [2.0.1-test.14 개발·검증 기록](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.14/docs/test-builds/2.0.1-test.14.md)
 - [2.0.1-test.15 개발·검증 기록](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.15/docs/test-builds/2.0.1-test.15.md)
 - [2.0.1-test.16 개발·검증 기록](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.16/docs/test-builds/2.0.1-test.16.md)
+- [2.0.1-test.17 개발·검증 기록](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.17/docs/test-builds/2.0.1-test.17.md)
 - [원격 명령 서버 독립 설치 패킷](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.16/tools/fleet-hub/deploy/README.md)
 - [원격 일괄 업데이트 사내 도입 준비](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.15/docs/FLEET_REMOTE_UPDATE_ROLLOUT.md)
 
 ## 현재 시험판 실행파일 (조직 GitHub)
 
-- **현재 시험판**: [ClipCatch Preview V2 test.16 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.16) — [Windows·FFmpeg·브라우저 통합 QA 통과](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46563739996). 480px 높이에서도 잘리지 않는 색상 팝업(body portal, 상하 자동 배치·내부 스크롤). 원본 돋보기 브릿지 A형 POP 글꼴을 확인해 fontWeight 400, fontSize 76, lineHeight 1.2, **외곽선 없음**으로 복원. 영상 전면 배경·글씨 오버레이는 유지. 원격 업데이트 HTTPS 서버 독립 설치 패킷 추가. 조직 GitHub **main에는 비활성 명령 파일(execute:false) 및 전송 워크플로만 등록**, 실제 호스트·Cloudflare·Actions 토큰·PC는 미연결 상태. 정식 실행파일 변경 없음.
-- **이전 시험판**: [test.15 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.15), [test.14 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.14) — 이전 버전 보존.
+- **현재 시험판**: [ClipCatch Preview V2 test.17 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.17) — [전체 Windows·영상·브라우저 통합 QA 통과](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/46566786196). **업데이트는 운영판처럼 실행·작업창 재열기 시에만 검사, 확인 기록 1시간 유지, 설치는 사용자 승인 후 적용.** 외부 Fleet SSE 서버 연결·15분 타이머 없음. 영상정보 추출 120초/전송 전 준비 120초 초과 시 CC-110/111 오류와 재시도 안내. 정상 전송이 시작되면 타임아웃을 해제한다. 기존 test.16 디자인·폰트 설정 보존. 운영판 EXE 변경 없음.
+- **이전 시험판**: [test.16 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.16), [test.15 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.15), [test.14 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.14) — 이전 버전 보존.
 - **이전 시험판**: [test.13 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.13) — 시작 시/15분 간격 자동 확인 방식이 남아 있는 이전판으로 보존.
 - **이전 시험판**: [test.12 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.12) — 자동 업데이트 기능 없는 보관본.
 - **이전 시험판**: [test.11 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.11) — 이전 버전으로 보존.
@@ -48,7 +50,7 @@
 - **정식 버전**은 `main`에서 빌드하고 `vX.Y.Z` 릴리스(최신판)에만 등록한다.
 - **Preview 시험판**은 각 버전별 독립 테스트 브랜치에서 빌드해 `preview-vX.Y.Z-test.N` 태그의 GitHub **Pre-release**에 올린다. `--latest=false`를 유지한다.
 - Windows EXE, `SHA256SUMS`, `SOURCE-COMMIT.txt`, 테스트 범위·미검증·주의사항을 함께 게시하고, 성공한 자동검사와 정확한 Git 커밋을 연결한다. Windows 설치파일만 빌드됐거나 일부 QA가 실패하면 **실행파일을 릴리스 완료로 표시하지 않는다.**
-- **test.14부터** Preview 앱은 운영판·TEST2와 별개의 포트·데이터·릴리스 채널에서 **자동 업데이트 확인을 하지 않는다.** 설정의 [시험판 업데이트] 버튼을 클릭하면 새 릴리스를 확인하고 SHA-256/버전 검증 → 설치·재시작을 한 번의 사용자 요청으로 처리한다. 진행 중인 다운로드를 강제로 끊지 않으며 기존 영상과 설치 파일은 보존한다. test.13 이전 실행파일은 각 버전 당시 동작을 유지한다. 기존 설치본에서 새 버전으로 넘어가는 실제 사용자 PC 교체 테스트는 별도로 확인한다.
+- **test.17부터** Preview도 운영판처럼 프로그램 실행·작업창 다시 열기 때 업데이트를 확인한다. **1시간 내 중복 자동 조회는 생략**하고 기록은 재시작해도 유지한다. 15분 타이머·중앙 서버 연결 없이 **GitHub 공식 Preview Pre-release만 확인**한다. 새 버전 발견 시 설치 버튼을 알리되 사용자가 명시적으로 설치를 선택하기 전에는 교체하지 않고, 다운받던 영상·기존 데이터는 보존한다. 이전 test.14~16 실행파일의 업데이트 동작은 해당 구버전 코드대로 유지된다. 실제 구버전 PC에서 test.17 교체 경험은 별도 검증이 필요하다.
 - 이미 발행한 태그/실행파일을 덮어쓰지 않고 다음 `test.N` 번호를 발급한다. 이전 태그와 브랜치는 삭제하지 않는다.
-- 최신 시험판 자동 발행 정의: [test.16 전용 검증·Pre-release 워크플로](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.16/.github/workflows/segment-preview.yml). **다음 테스트 버전에서는 브랜치·빌드 버전·태그를 함께 변경해야 한다.**
+- 최신 시험판 자동 발행 정의: [test.17 전용 검증·Pre-release 워크플로](https://github.com/SIWON-MARKETING/clipcatch/blob/test/clipcatch-preview-2.0.1-test.17/.github/workflows/segment-preview.yml). **다음 테스트 버전에서는 브랜치·빌드 버전·태그를 함께 변경해야 한다.**
 - 테스트 자료의 폰트, 쿠키, 토큰, 개인 영상, 개인 파일 경로는 릴리스에 포함하지 않는다.
