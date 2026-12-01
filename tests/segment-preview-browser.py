@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.14')
+html=html.replace('__APP_VERSION__','2.0.1-test.15')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.14','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.15','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -88,7 +88,10 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'preview-v2-six-fields-basic-1366.png'),full_page=False)
     assert dimensions['width']>=210,dimensions
     assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).backgroundImage')=='none'
-    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='contain'
+    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='cover'
+    assert page.locator('#ccwVideoRegion').evaluate("(el)=>Math.round(el.getBoundingClientRect().height/el.closest('#ccwFrame').getBoundingClientRect().height*100)")==100
+    assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).display')=='none'
+    assert page.locator('#ccwGaussianBlur').count()==1
     # The Bridge body template dynamically pushes two lines higher than one line.
     geometry=page.evaluate("ClipCatchSegmentV2.geometry('첫 줄\\n둘째 줄')")
     assert geometry['bodyY']>=800 and geometry['photoY']<1100,geometry
@@ -110,24 +113,38 @@ with sync_playwright() as p:
     assert placement['bottomGap']>=8 and placement['topGap']>0,placement
     assert placement['bottom']=='auto' and placement['right']=='auto',placement
     expect(page.locator('#ccwColorPopover')).to_be_hidden()
-    assert page.locator('.ccw-color-swatch').count()>=10
+    assert page.locator('.ccw-color-swatch').count()==5
+    assert page.locator('#ccwSV').count()==1 and page.locator('#ccwHue').count()==1
+    assert page.locator('#ccwColorConfirm').count()==1 and page.locator('#ccwColorCancel').count()==1
     expect(page.locator('#ccwViewportDetails')).not_to_have_attribute('open', '')
     page.locator('#ccwColorToggle').click()
     expect(page.locator('#ccwColorPopover')).to_be_visible()
+    page.locator('#ccwHue').fill('140')
+    page.locator('#ccwSV').click(position={'x':120,'y':35})
     page.locator('#ccwHex').fill('#C83264')
+    page.locator('#ccwColorConfirm').click()
+    expect(page.locator('#ccwColorPopover')).to_be_hidden()
     assert page.evaluate('ClipCatchTrimUI.getDraft().color')=='#c83264'
     assert page.locator('#ccwRed').input_value()=='200'
     assert page.locator('#ccwGreen').input_value()=='50'
     assert page.locator('#ccwBlue').input_value()=='100'
     page.locator('#ccwCenterText').click()
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
-    assert draft['size']==90 and draft['position']=='center' and draft['x']==50 and draft['y']==50 and draft['advanced'],draft
+    assert draft['size']==90 and draft['position']=='center' and draft['x']==50 and draft['advanced'],draft
+    expected_center=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
+    assert expected_center>68,('Body center must be in lower caption region, not canvas center',expected_center)
     assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
     page.locator('#ccwViewportDetails').evaluate("(el)=>el.open=true")
     page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
-    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='contain',draft
+    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='cover',draft
+    page.locator('#ccwGaussianBlur').check()
+    draft=page.evaluate('ClipCatchTrimUI.getDraft()')
+    assert draft['gaussianBlur'] and draft['fit']=='contain',draft
+    assert page.locator('#ccwVideoRegion').get_attribute('data-gaussian')=='true'
+    page.locator('#ccwGaussianBlur').uncheck()
+    assert page.evaluate('ClipCatchTrimUI.getDraft().fit')=='cover'
     page.locator('#ccwTrimOnly').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==1,posted
@@ -135,9 +152,9 @@ with sync_playwright() as p:
     page.locator('#ccwCreateCarousel').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==2 and posted[1]['kind']=='carousel' and '첫 줄' in posted[1]['caption'],posted
-    assert posted[1]['size']==90 and posted[1]['x']==50 and posted[1]['y']==50,posted
+    assert posted[1]['size']==90 and posted[1]['x']==50,posted
     assert posted[1]['position']=='center' and posted[1]['color']=='#c83264',posted
-    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='contain',posted
+    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover' and not posted[1]['gaussian_blur'],posted
     expect(page.locator('#ccwInlineStatus')).to_contain_text('3.7초')
     page.screenshot(path=str(OUT/'preview-v2-inline-editor-1366.png'),full_page=False)
     page.locator('#ccwResetStyle').click()
@@ -159,4 +176,4 @@ with sync_playwright() as p:
     page.wait_for_function("()=>document.querySelector('#previewManualUpdateStatus').textContent.includes('설치 요청 완료')",timeout=10000)
     assert update_requests['check']==1 and update_requests['install']==1,update_requests
     browser.close()
-print('PASS: compact palette, safely framed multiline text, full-shot contain, manual one-click update and elapsed seconds')
+print('PASS: bottom-body center, 1080x1350 video overlay, optional Gaussian, HSV picker with five colors, and manual update')
