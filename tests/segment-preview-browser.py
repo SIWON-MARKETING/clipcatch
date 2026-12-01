@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.19')
+html=html.replace('__APP_VERSION__','2.0.1-test.20')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.19','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.20','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_next_check_at':4102444800000,'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.20'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.21'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -89,9 +89,16 @@ with sync_playwright() as p:
     assert abs(outline['stroke']-outline['expected'])<0.1 and outline['stroke']>0,outline
     # Chromium serializes 'stroke fill' as 'stroke' (default trailing fill omitted).
     assert outline['color']=='rgb(17, 17, 17)' and outline['order'] in ('stroke','stroke fill'),outline
-    for button in ('#ccwTrimOnly','#ccwCreateCarousel'):
-        actual=page.locator(button).evaluate("(el)=>getComputedStyle(el).backgroundColor")
-        assert actual=='rgb(217, 255, 87)',(button,actual)
+    primary=page.locator('#ccwCreateCarousel').evaluate("(el)=>getComputedStyle(el).backgroundColor")
+    secondary=page.locator('#ccwTrimOnly').evaluate("(el)=>getComputedStyle(el).backgroundColor")
+    assert primary=='rgb(217, 255, 87)',('carousel',primary)
+    assert secondary!='rgb(217, 255, 87)',('section-only must be secondary',secondary)
+    assert page.locator('#ccwTrimActions').evaluate("(el)=>el.parentElement.id")=='ccwEdit'
+    assert page.locator('#ccwFrame').evaluate("(el)=>el.nextElementSibling.classList.contains('ccw-preview-options')")
+    assert page.locator('#ccwClockHour').count()==0,'Keep the existing six named fields only'
+    assert page.locator('#ccwStartHour').get_attribute('aria-label')=='시작 시'
+    assert page.locator('#ccwStartHour').evaluate("(el)=>el.getBoundingClientRect().width")<=65,'Time fields should stay compact'
+    assert page.locator('.ccw-edit-notice').is_hidden(),'Redundant editor instructions should be hidden'
     assert page.locator('#ccwInlineNumber').count()==0,'Yellow number must not be inserted'
     expect(page.locator('#ccwChooseLocal')).to_be_hidden()
     # Verify effective geometry, including the expanded editor selector.
@@ -205,6 +212,14 @@ with sync_playwright() as p:
     assert page.evaluate('ClipCatchTrimUI.getDraft().viewX')==50
     page.set_viewport_size({'width':390,'height':844})
     expect(page.locator('#ccwFrame')).to_be_visible()
+    order=page.evaluate("""()=>{
+      const a=id=>document.getElementById(id).getBoundingClientRect();
+      return {control:a('ccwCopySection').bottom,preview:a('ccwFrame').top,
+              previewEnd:a('ccwViewportDetails').bottom,action:a('ccwTrimActions').top,
+              viewportWidth:innerWidth,bodyWidth:document.documentElement.scrollWidth};
+    }""")
+    assert order['control']<order['preview']<order['previewEnd']<order['action'],order
+    assert order['bodyWidth']<=order['viewportWidth']+2,('Unexpected horizontal overflow',order)
     page.screenshot(path=str(OUT/'preview-v2-inline-editor-mobile.png'),full_page=True)
     assert not errors,errors
     # Existing full download button must still be available in original mode.
@@ -217,14 +232,14 @@ with sync_playwright() as p:
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     page.locator('#checkAppUpdate').click()
     expect(page.locator('#previewUpdateNotice')).to_be_visible()
-    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.20')
+    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.21')
     expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 설치')).to_be_disabled()
     assert update_requests['check']==1 and update_requests['install']==0,update_requests
     assert page.evaluate("ClipCatchPreviewUpdate.hasDraft()"),'Edited caption must count as unsaved work'
     page.locator('#previewUpdateNotice button').filter(has_text='다음 실행 시 업데이트').click()
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     assert update_requests['install']==0,'Deferring must never restart current work'
-    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.20'
+    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.21'
     # A clean next launch can install without interrupting the previous session.
     page.reload()
     page.wait_for_function("()=>localStorage.getItem('clipcatch-preview-deferred-update')===null",timeout=8000)
