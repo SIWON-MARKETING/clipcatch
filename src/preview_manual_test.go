@@ -8,35 +8,56 @@ import(
     "time"
 )
 
-// Preview is intentionally different from stable and TEST2 update policies:
-// no check on startup, no ticker, no blocking download just because a newer
-// version exists. A manual button still uses verified same-channel downloads.
-func TestPreviewManualUpdateNeverPollsWithoutExplicitClick(t *testing.T){
+// Production-style policy: Preview checks at launch and workspace reopening
+// with one persisted one-hour cooldown. No polling ticker or fleet server.
+// Preview releases stay optional and never block normal download tasks.
+func TestPreviewChecksAtStartupAndActivityWithPersistedOneHourCooldown(t *testing.T){
     old:=appChannel;appChannel="preview";defer func(){appChannel=old}()
-    a:=newApp(filepath.Join(t.TempDir(),"data"),filepath.Join(t.TempDir(),"downloads"))
-    a.state.AppUpdate=UpdateInfo{Status:"current"}
-    a.requireStartupCheck=false
-    called:=0
+    root:=filepath.Join(t.TempDir(),"preview-data")
+    now:=time.Now().Truncate(time.Second)
+    fixture,err:=parsePreviewRelease(previewReleaseFixture("2.0.1-test.99"))
+    if err!=nil{t.Fatal(err)}
+    calls,probes:=0,0
+    a:=newApp(root,filepath.Join(t.TempDir(),"downloads"))
+    a.updateHooks.now=func()time.Time{return now}
     a.updateHooks.fetch=func(context.Context)(verifiedRelease,error){
-        called++
-        return verifiedRelease{},errNoPreviewRelease
+        calls++;return fixture,nil
+    }
+    a.updateHooks.probe=func(context.Context)(updateHint,error){
+        probes++;return updateHint{},nil
     }
     a.watchAppUpdates()
-    if called!=0{t.Fatal("Preview ran automatic background update discovery")}
-    if a.requireStartupCheck||a.startupUpdateCheckingLocked(){t.Fatal("Preview locked user downloads during startup")}
-    // A known-newer Preview is advisory until user explicitly starts install.
-    preview:=previewReleaseFixture("2.0.1-test.99")
-    found,err:=parsePreviewRelease(preview)
-    if err!=nil{t.Fatal(err)}
-    a.latestRelease=found
+    if calls!=1||probes!=0{t.Fatalf("startup should query Preview releases once: fetches=%d hints=%d",calls,probes)}
+    if a.state.AppUpdate.Status!="available" {t.Fatalf("new Preview did not surface update: %+v",a.state.AppUpdate)}
     if a.updateRequiredLocked()||a.newWorkBlockedLocked(){
-        t.Fatal("Optional Preview update blocked normal downloads")
+        t.Fatal("Optional Preview updates must not block normal downloads")
     }
-    // Explicit request can still begin the separate release validation.
-    check,reason:=a.beginAppUpdateCheck(false,false)
-    if check==nil||reason!=""{t.Fatalf("Manual update was blocked: %s",reason)}
-    a.runAppUpdateCheck(check)
-    if called!=1{t.Fatalf("Manual request did not run once: %d",called)}
+    if diff:=a.updateCheck.nextAutomatic.Sub(now);diff!=time.Hour{t.Fatalf("want 1h cooldown, got %v",diff)}
+    cache:=filepath.Join(root,"activity-update.json")
+    if _,err:=os.Stat(cache);err!=nil{t.Fatalf("Preview check cooldown was not persisted: %v",err)}
+    b:=newApp(root,filepath.Join(t.TempDir(),"other-downloads"))
+    b.updateHooks=a.updateHooks
+    b.watchAppUpdates()
+    if calls!=1||probes!=0{t.Fatal("relaunch ignored persisted cooldown",calls,probes)}
+    if b.state.AppUpdate.ReleaseURL!=fixture.ReleaseURL{
+        t.Fatalf("cached Preview release linked to wrong channel: %s",b.state.AppUpdate.ReleaseURL)
+    }
+    now=now.Add(59*time.Minute)
+    if c,reason:=b.beginAppUpdateCheck(true,false);c!=nil||reason!="throttled"{
+        if c!=nil{c.cancel()}
+        t.Fatalf("workspace action bypassed 1h guard: %s",reason)
+    }
+    now=now.Add(2*time.Minute)
+    c,reason:=b.beginAppUpdateCheck(true,false)
+    if c==nil||reason!=""{t.Fatalf("next workspace check was not allowed: %s",reason)}
+    if c.trial||c.startup{t.Fatal("Preview must share stable cooldown path without TEST2 ticker")}
+    b.runAppUpdateCheck(c)
+    if calls!=2||probes!=0{t.Fatalf("Preview queried stable hints or skipped release check: %d %d",calls,probes)}
+    // As on stable, an explicit manual check bypasses only the one-hour limit.
+    c,reason=b.beginAppUpdateCheck(false,false)
+    if c==nil||reason!=""{t.Fatalf("manual check unavailable: %s",reason)}
+    b.runAppUpdateCheck(c)
+    if calls!=3{t.Fatal("manual check did not run",calls)}
 }
 func TestPreviewDurationReportedForNormalAndSegmentDownloads(t *testing.T){
     old:=appChannel;appChannel="preview";defer func(){appChannel=old}()
