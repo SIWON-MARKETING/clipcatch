@@ -1,0 +1,76 @@
+name: Archive ClipCatch Preview V2 test.10 as historical prerelease
+
+on:
+  push:
+    branches: [archive/clipcatch-preview-2.0.1-test.10]
+    paths: [.github/workflows/archive-preview-test10.yml]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  archive-old-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve exact original Windows build (no rebuilding)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-preview
+          gh run download 45774881313 \
+            --name ClipCatch-Preview-2.0.1-test.10 \
+            --dir dist-preview
+          test -s dist-preview/ClipCatch-Preview-V2.exe
+          test -s dist-preview/SHA256SUMS
+          test -s dist-preview/SOURCE-COMMIT.txt
+          EXPECTED_SOURCE="57fd6ae2030c522e625ddee93e5f8605584ab492"
+          EXPECTED_EXE="7071d4f21ce52b36f2dc9c54cd8af280fa42c7934eb0c91c447c05ea10cce3ff"
+          test "$(tr -d '\r\n ' < dist-preview/SOURCE-COMMIT.txt)" = "$EXPECTED_SOURCE"
+          (cd dist-preview && sha256sum -c SHA256SUMS)
+          test "$(sha256sum dist-preview/ClipCatch-Preview-V2.exe | cut -d' ' -f1)" = "$EXPECTED_EXE"
+      - name: Publish immutable historical prerelease (known incomplete QA)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="preview-v2.0.1-test.10"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Existing prerelease preserved without overwrite"
+            exit 0
+          fi
+          cat > preview-release-notes.md <<'NOTES'
+          # ClipCatch Preview V2 2.0.1-test.10 — historical archive only
+
+          **시험용 과거 빌드 보존본. 전체 QA가 실패한 버전으로 실무 사용 비권장.**
+          2026-11-26 테스트 브랜치 원본에서 빌드한 EXE 그대로 보존함.
+
+          - 오디오 인코딩과 영상 캐러셀 수정안을 포함.
+          - Windows EXE 버전/독립 포트 검사 및 SHA-256 확인 통과.
+          - [전체 CI에서 실패한 검증](https://github.com/SIWON-MARKETING/clipcatch/actions/runs/45774881313) 존재.
+          - **C: 임시 폴더 → D: 저장 폴더 이동 시 실패하는 문제를 이후 test.11에서 수정.**
+          - 실제 사용자 PC, 모든 영상 제공처, Figma 브릿지 동일성은 확인되지 않았음.
+          - 정식 운영판이 아니며 자동 업데이트도 지원하지 않음.
+          - 실행파일·체크섬·소스 커밋을 검증 가능한 기록으로만 남김.
+          - Git 소스 커밋: 57fd6ae2030c522e625ddee93e5f8605584ab492
+
+          가능하면 최신 시험판 test.11을 사용하세요.
+          NOTES
+          gh release create "$TAG" \
+            dist-preview/ClipCatch-Preview-V2.exe \
+            dist-preview/SHA256SUMS \
+            dist-preview/SOURCE-COMMIT.txt \
+            --target "57fd6ae2030c522e625ddee93e5f8605584ab492" \
+            --title "ClipCatch Preview V2 · 2.0.1-test.10 (archive / QA incomplete)" \
+            --notes-file preview-release-notes.md \
+            --prerelease \
+            --latest=false
