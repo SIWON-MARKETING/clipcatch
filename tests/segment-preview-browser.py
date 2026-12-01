@@ -105,7 +105,7 @@ with sync_playwright() as p:
     placement=page.locator('#ccwPreviewText').evaluate("""el=>{
       const outer=document.querySelector('#ccwFrame').getBoundingClientRect(),b=el.getBoundingClientRect();
       return {bottomGap:outer.bottom-b.bottom,topGap:b.top-outer.top,
-        bottom:getComputedStyle(el).bottom,right:getComputedStyle(el).right}
+        bottom:el.style.bottom,right:el.style.right}
     }""")
     assert placement['bottomGap']>=8 and placement['topGap']>0,placement
     assert placement['bottom']=='auto' and placement['right']=='auto',placement
