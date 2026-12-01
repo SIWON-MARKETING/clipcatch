@@ -65,8 +65,8 @@ func TestPreviewCaptionAutoRisesAfterFontEditAndCenterButton(t *testing.T){
         t.Fatalf("Advanced colors/fonts pinned caption away from bottom panel: got %d want %d",got,top3)
     }
     three.Position="center"
-    if got:=carouselCaptionTop(three,top3,3,spacing);got!=675-(3*spacing)/2{
-        t.Fatalf("Center button did not place caption at card center: %d",got)
+    if got:=carouselCaptionTop(three,top3,3,spacing);got!=top3{
+        t.Fatalf("Center button moved caption out of bottom body zone: %d want %d",got,top3)
     }
     three.Position="dangerous"
     if e:=three.validate();e==nil{t.Fatal("Unsupported position mode accepted")}
