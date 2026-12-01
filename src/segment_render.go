@@ -492,7 +492,10 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
         if err=os.WriteFile(filepath.Join(work,label),[]byte(line),0600);err!=nil{return "",err}
         base+=",drawtext=fontfile="+fontName+":textfile="+label+":expansion=none"+
             ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
-            // Bridge A has no outline. Stroke 14px belongs to C/D only.
+            // Source-of-truth: video-overlay C style uses a #111 14px
+            // CENTERED stroke, painted BEFORE white text fills. FFmpeg drawtext
+            // borderw=7 approximates the outward half of the 14px stroke.
+            ":borderw=7:bordercolor=0x111111"+
             ":x="+textX+":y="+strconv.Itoa(textYAnchor+i*lineSpacing)
     }
     base+="[outv]"
