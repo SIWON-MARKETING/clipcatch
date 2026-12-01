@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.25')
+html=html.replace('__APP_VERSION__','2.0.1-test.26')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.25','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.26','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_next_check_at':4102444800000,'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.26'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.27'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -262,7 +262,7 @@ with sync_playwright() as p:
     page.locator('#checkAppUpdate').click()
     expect(page.locator('#previewUpdateNotice')).to_be_visible()
     expect(page.locator('#previewUpdateFullDialog')).not_to_have_attribute('open','')
-    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.26')
+    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.27')
     expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 업데이트')).to_be_enabled()
     assert update_requests['check']==1 and update_requests['install']==0,update_requests
     assert page.evaluate("ClipCatchPreviewUpdate.hasDraft()"),'Edited caption must count as unsaved work'
@@ -277,7 +277,7 @@ with sync_playwright() as p:
     page.locator('#previewUpdateNotice button').filter(has_text='다음 실행 시 업데이트').click()
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     assert update_requests['install']==0,'Deferring must never restart current work'
-    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.26'
+    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.27'
 
     # Starting a clean workspace must use the blocking dialog from the stable flow.
     # Simply choosing the section editor is NOT an unsaved draft.
