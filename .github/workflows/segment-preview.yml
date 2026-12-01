@@ -2,7 +2,7 @@ name: ClipCatch Preview V2 segment and carousel integration
 
 on:
   push:
-    branches: [test/clipcatch-preview-2.0.1-test.12]
+    branches: [test/clipcatch-preview-2.0.1-test.13]
   pull_request:
     branches: [main]
     paths:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   preview-windows:
-    if: github.head_ref == 'test/clipcatch-preview-2.0.1-test.12' || github.ref_name == 'test/clipcatch-preview-2.0.1-test.12'
+    if: github.head_ref == 'test/clipcatch-preview-2.0.1-test.13' || github.ref_name == 'test/clipcatch-preview-2.0.1-test.13'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           Push-Location src
-          go test -count=1 -timeout=5m -run '^Test(PortablePreviewHasOwnAddressAndFiles|TrialIsolatedPathsAndUpdaterBlocked|TrialPairRequiresTestExtension|AssemblyOfficialMetadataResolution|NaverOfficialPlaybackMetadataAndSeparateAudio|HLSUsesFFmpegWhileDirectMP4AndDASHKeepExistingDownloader|PreviewSegmentValidationAndArgs|BridgeBodyDynamicPosition|PreviewSegmentAPIIsIsolatedAndRedditUsesExtensionOnly|SegmentWorkspaceStoresOnlyTemporarySources|EditPublishNeverOverwritesAndCancels)$' .
+          go test -count=1 -timeout=5m -run '^Test(PortablePreviewHasOwnAddressAndFiles|TrialIsolatedPathsAndUpdaterBlocked|TrialPairRequiresTestExtension|AssemblyOfficialMetadataResolution|NaverOfficialPlaybackMetadataAndSeparateAudio|HLSUsesFFmpegWhileDirectMP4AndDASHKeepExistingDownloader|PreviewSegmentValidationAndArgs|BridgeBodyDynamicPosition|PreviewSegmentAPIIsIsolatedAndRedditUsesExtensionOnly|PreviewReleaseChannelAndVersions|PreviewCaptionAutoRisesAfterFontEditAndCenterButton|SegmentWorkspaceStoresOnlyTemporarySources|EditPublishNeverOverwritesAndCancels)$' .
           if ($LASTEXITCODE -ne 0) { throw 'Runtime or video resolver tests failed' }
           go vet ./...
           if ($LASTEXITCODE -ne 0) { throw 'Go static checks failed' }
@@ -55,13 +55,13 @@ jobs:
         run: |
           python -m pip install Pillow==11.3.0
           if ($LASTEXITCODE -ne 0) { throw 'Pillow unavailable' }
-          python tools/windows_resources.py --version 2.0.1-test.12 --preview
+          python tools/windows_resources.py --version 2.0.1-test.13 --preview
           if ($LASTEXITCODE -ne 0) { throw 'Preview Windows resource generation failed' }
           New-Item -ItemType Directory -Force dist-preview | Out-Null
           $env:CGO_ENABLED = '0'
           Push-Location src
           try {
-            go build -trimpath '-ldflags=-s -w -H windowsgui -X main.appVersion=2.0.1-test.12 -X main.appChannel=preview' -o ../dist-preview/ClipCatch-Preview-V2.exe .
+            go build -trimpath '-ldflags=-s -w -H windowsgui -X main.appVersion=2.0.1-test.13 -X main.appChannel=preview' -o ../dist-preview/ClipCatch-Preview-V2.exe .
             if ($LASTEXITCODE -ne 0) { throw 'Portable Preview EXE build failed' }
           } finally { Pop-Location }
 
@@ -72,7 +72,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList @('--build-info', (Join-Path (Get-Location) 'dist-preview\identity.json')) -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'EXE identity probe failed' }
           $id = Get-Content dist-preview/identity.json -Raw | ConvertFrom-Json
-          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.0.1-test.12') {
+          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.0.1-test.13') {
             throw 'Wrong portable identity; refuse delivery'
           }
           $meta = (Get-Item $exe).VersionInfo
@@ -81,6 +81,9 @@ jobs:
           }
           Remove-Item dist-preview/identity.json
           # Launch directly, no start-new wrapper, no old process status checks.
+          # This smoke checks a portable process; a separate step checks the
+          # per-user Preview auto-update installation path.
+          $env:CLIPCATCH_PORTABLE = '1'
           $proc = Start-Process -FilePath $exe -PassThru
           try {
             $found = $false
@@ -89,7 +92,7 @@ jobs:
               if ($proc.HasExited) { throw 'Preview closed before serving health endpoint' }
               try {
                 $health = Invoke-RestMethod -Uri 'http://127.0.0.1:18768/api/health' -TimeoutSec 2
-                if ($health.app -eq 'clipcatch-preview-v2' -and $health.channel -eq 'preview' -and $health.version -eq '2.0.1-test.12') {
+                if ($health.app -eq 'clipcatch-preview-v2' -and $health.channel -eq 'preview' -and $health.version -eq '2.0.1-test.13') {
                   $found = $true
                   break
                 }
@@ -113,14 +116,60 @@ jobs:
       - name: Clean Windows launch, installed font and cross-drive native rendering
         shell: pwsh
         run: |
-          python tools/qa/preview_windows.py dist-preview/ClipCatch-Preview-V2.exe . qa-output/native-windows 2.0.1-test.12 '${{ github.event.pull_request.head.sha || github.sha }}'
+          python tools/qa/preview_windows.py dist-preview/ClipCatch-Preview-V2.exe . qa-output/native-windows 2.0.1-test.13 '${{ github.event.pull_request.head.sha || github.sha }}'
           if ($LASTEXITCODE -ne 0) { throw 'Clean Windows rendering failed' }
+
+      - name: Verify Preview first-run installs only to its private per-user directory
+        shell: pwsh
+        run: |
+          $base = Join-Path (Get-Location) 'qa-output\\preview-fresh-install'
+          $local = Join-Path $base 'local'
+          $roaming = Join-Path $base 'roaming'
+          New-Item -ItemType Directory -Force $local, $roaming | Out-Null
+          $env:LOCALAPPDATA = $local
+          $env:APPDATA = $roaming
+          $env:CLIPCATCH_NO_BROWSER = '1'
+          Remove-Item Env:CLIPCATCH_PORTABLE -ErrorAction SilentlyContinue
+          $installed = Join-Path $local 'Programs\\ClipCatch-Preview-V2\\ClipCatch-Preview-V2.exe'
+          $exe = (Resolve-Path dist-preview/ClipCatch-Preview-V2.exe).Path
+          $originalHash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $initial = Start-Process -FilePath $exe -PassThru
+          try {
+            $healthy = $false
+            for ($i=0; $i -lt 90; $i++) {
+              Start-Sleep -Milliseconds 550
+              if (Test-Path $installed) {
+                try {
+                  $h = Invoke-RestMethod 'http://127.0.0.1:18768/api/health' -TimeoutSec 2
+                  if ($h.channel -eq 'preview' -and $h.app -eq 'clipcatch-preview-v2' -and $h.version -eq '2.0.1-test.13') {
+                    $healthy = $true
+                    break
+                  }
+                } catch {}
+              }
+            }
+            if (-not $healthy) { throw 'Preview did not migrate and launch from its separate per-user path' }
+            $newHash = (Get-FileHash $installed -Algorithm SHA256).Hash
+            if ($originalHash -ne $newHash) { throw 'Migrated Preview EXE differs from validated test build' }
+            if (-not (Test-Path $exe)) { throw 'Original downloaded EXE was deleted' }
+            $stableDir = Join-Path $local 'Programs\\ClipCatch'
+            $test2Dir = Join-Path $local 'Programs\\ClipCatch-Test2'
+            if ((Test-Path $stableDir) -or (Test-Path $test2Dir)) {
+              throw 'Preview installation modified stable or TEST2 directory'
+            }
+            Write-Host 'PASS: Preview first launch migrated to isolated app folder, original EXE preserved'
+          } finally {
+            try {
+              Invoke-RestMethod -Uri 'http://127.0.0.1:18768/api/stop' -Method Post -Headers @{Origin='http://127.0.0.1:18768'} -ContentType 'application/json' -Body '{}' -TimeoutSec 4 | Out-Null
+            } catch {}
+            $initial.Dispose()
+          }
 
       - name: Save native Windows rendering evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ClipCatch-Preview-2.0.1-test.12-native-qa
+          name: ClipCatch-Preview-2.0.1-test.13-native-qa
           path: qa-output/native-windows/
           if-no-files-found: warn
           retention-days: 30
@@ -129,13 +178,13 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ClipCatch-Preview-2.0.1-test.12
+          name: ClipCatch-Preview-2.0.1-test.13
           path: dist-preview/
           if-no-files-found: error
           retention-days: 30
 
   render-e2e-ubuntu:
-    if: github.head_ref == 'test/clipcatch-preview-2.0.1-test.12' || github.ref_name == 'test/clipcatch-preview-2.0.1-test.12'
+    if: github.head_ref == 'test/clipcatch-preview-2.0.1-test.13' || github.ref_name == 'test/clipcatch-preview-2.0.1-test.13'
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -171,7 +220,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ClipCatch-Preview-2.0.1-test.12-qa
+          name: ClipCatch-Preview-2.0.1-test.13-qa
           path: qa-output/*.png
           if-no-files-found: ignore
           retention-days: 30
@@ -189,7 +238,7 @@ jobs:
     name: Publish verified Preview V2 as a prerelease
     needs: [preview-windows, render-e2e-ubuntu]
     # Never publish from a PR, a failed test, or the production branch.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/test/clipcatch-preview-2.0.1-test.12'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test/clipcatch-preview-2.0.1-test.13'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -201,7 +250,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: ClipCatch-Preview-2.0.1-test.12
+          name: ClipCatch-Preview-2.0.1-test.13
           path: dist-preview
       - name: Verify exact source and Windows installer integrity
         shell: bash
@@ -212,7 +261,7 @@ jobs:
           test -s dist-preview/SHA256SUMS
           test "$(tr -d '\r\n ' < dist-preview/SOURCE-COMMIT.txt)" = "$GITHUB_SHA"
           (cd dist-preview && sha256sum -c SHA256SUMS)
-          test -s docs/test-builds/2.0.1-test.12.md
+          test -s docs/test-builds/2.0.1-test.13.md
       - name: Publish a version-pinned prerelease, never the latest stable
         env:
           GH_TOKEN: ${{ github.token }}
@@ -220,7 +269,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="preview-v2.0.1-test.12"
+          TAG="preview-v2.0.1-test.13"
           if gh release view "$TAG" >/dev/null 2>&1; then
             # The published binary is immutable. Only documentation and this
             # release workflow may change without bumping the test version.
@@ -244,8 +293,8 @@ jobs:
             dist-preview/SHA256SUMS \
             dist-preview/SOURCE-COMMIT.txt \
             --target "$GITHUB_SHA" \
-            --title "ClipCatch Preview V2 · 2.0.1-test.12" \
-            --notes-file docs/test-builds/2.0.1-test.12.md \
+            --title "ClipCatch Preview V2 · 2.0.1-test.13" \
+            --notes-file docs/test-builds/2.0.1-test.13.md \
             --prerelease \
             --latest=false
           gh release view "$TAG" --json tagName,isPrerelease,assets \
