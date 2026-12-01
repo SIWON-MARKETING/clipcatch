@@ -164,12 +164,20 @@ func TestPreviewCarouselFillsVideoViewportAndValidatesFocus(t *testing.T) {
     x,y:=spec.viewpoint()
     if x!=0||y!=100 {t.Fatalf("explicit edges must remain valid: %v,%v",x,y)}
     filter:=carouselFillFilter(1010,x,y)
-    for _,must:=range []string{"scale=1080:1010:force_original_aspect_ratio=increase",
+    for _,must:=range []string{
+        "[0:v]split=2[cc_bg][cc_fg]",
+        "[cc_bg]scale=1080:1010:force_original_aspect_ratio=increase",
         "crop=1080:1010:(iw-ow)*0.000000:(ih-oh)*1.000000",
-        "pad=1080:1350:0:0"} {
-        if !strings.Contains(filter,must) {t.Fatalf("video not full bleed / focus wrong: %s",filter)}
+        "gblur=sigma=14",
+        "[cc_fg]scale=1080:1010:force_original_aspect_ratio=decrease",
+        "[cc_back][cc_front]overlay=(W-w)*0.000000:(H-h)*1.000000",
+        "pad=1080:1350:0:0",
+    } {
+        if !strings.Contains(filter,must) {t.Fatalf("full-shot blurred background or focus wrong: %s",filter)}
     }
-    if strings.Contains(filter,"force_original_aspect_ratio=decrease"){t.Fatal("letterbox mode forbidden")}
+    if strings.Count(filter,"force_original_aspect_ratio=decrease")!=1 {
+        t.Fatal("Foreground MUST keep the full source image without cropping")
+    }
     spec.ViewX=nil;spec.ViewY=nil
     x,y=spec.viewpoint()
     if x!=50||y!=50{t.Fatal("legacy requests must default to centered crop")}
