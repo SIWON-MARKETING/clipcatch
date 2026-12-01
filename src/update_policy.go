@@ -165,7 +165,7 @@ func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, str
 	a.updateCheck.generation++
 	a.updateCheck.running = true
 	a.updateCheck.cancel = cancel
-	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck, trial: isTrialBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
+	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck, trial: isTrialBuild() && !isPreviewBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
 	if !automatic || check.startup {
 		a.state.AppUpdate = UpdateInfo{Status: "checking", Latest: a.latestRelease.Version, Notes: a.latestRelease.Notes, ReleaseURL: a.latestRelease.ReleaseURL, Detail: "프로그램 새 버전을 확인하는 중"}
 	}
@@ -177,7 +177,7 @@ func (a *App) runAppUpdateCheck(check *appUpdateCheck) {
 	var hint updateHint
 	var err error
 	full := true
-	if check.automatic && !check.startup && !check.trial {
+	if check.automatic && !check.startup && !check.trial && !isPreviewBuild() {
 		hint, err = check.hooks.probe(check.ctx)
 		if err != nil {
 			a.finishAppUpdateCheck(check, hint, verifiedRelease{}, false, err)
@@ -375,10 +375,10 @@ func (a *App) saveRequiredUpdate(r verifiedRelease) {
 	_ = os.Rename(name, p)
 }
 func (a *App) watchAppUpdates() {
-    if isPreviewBuild(){return} // Preview can only check after explicit button press.
-	a.checkAppUpdate()
-	// Preview and TEST2 check periodically; stable uses activity-only checks.
-	if !isTrialBuild() {
+    a.checkAppUpdate()
+	// Production and Preview only check on app launch or workspace reopening.
+	// TEST2 alone retains its periodic update timer.
+	if !isTrialBuild() || isPreviewBuild() {
 		return
 	}
 	interval := trialUpdateInterval
