@@ -228,14 +228,14 @@ jobs:
             git merge-base --is-ancestor "$published" "$GITHUB_SHA" || {
               echo "::error::Existing release is not an ancestor of this build"; exit 1;
             }
-            changed="$(git diff --name-only "$published" "$GITHUB_SHA" | grep -Ev '^(docs/|\\.github/workflows/segment-preview\\.yml$)' || true)"
+            changed="$(git diff --name-only "$published" "$GITHUB_SHA" | grep -Ev '^(docs/|\.github/workflows/segment-preview\.yml$)' || true)"
             if [ -n "$changed" ]; then
               echo "::error::Source changed after release; create the next test.N version instead of overwriting $TAG"
-              printf '%s\\n' "$changed"
+              printf '%s\n' "$changed"
               exit 1
             fi
             echo "::notice::Prerelease $TAG already exists at $published. Nothing overwritten."
-            gh release view "$TAG" --json tagName,isPrerelease,assets \\
+            gh release view "$TAG" --json tagName,isPrerelease,assets \
               --jq '{tag: .tagName, prerelease: .isPrerelease, files: [.assets[].name]}'
             exit 0
           fi
