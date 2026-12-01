@@ -17,7 +17,7 @@ func TestPreviewSegmentCopyEligibility(t *testing.T) {
     good.Format.Duration="8.000000"
     good.Streams=[]editStream{
         {Index:0,Type:"video",Codec:"h264",Pixel:"yuv420p",Width:720,Height:1280,
-          Profile:"High",FieldOrder:"progressive",FrameRate:"30/1",Rate:"30/1",SAR:"1:1"},
+          Profile:"High",FieldOrder:"progressive",FrameRate:"30/1",Rate:"30/1",SAR:"1:1",FrameCount:"240"},
         {Index:1,Type:"audio",Codec:"aac",Profile:"LC",SampleRate:"48000",Channels:2},
     }
     if !segmentCopyVideoEligible(good,"section.mp4",false,true) {t.Fatal("compatible section should be eligible")}
@@ -32,6 +32,7 @@ func TestPreviewSegmentCopyEligibility(t *testing.T) {
         func(m *editMedia){m.Streams[0].Transfer="smpte2084"},
         func(m *editMedia){m.Streams[0].FieldOrder="tt"},
         func(m *editMedia){m.Streams[0].SAR="4:3"},
+        func(m *editMedia){m.Streams[0].FrameCount="N/A"},
         func(m *editMedia){m.Streams=append(m.Streams,m.Streams[0])},
     }{
         m:=good;m.Streams=append([]editStream(nil),good.Streams...);change(&m)
@@ -39,6 +40,8 @@ func TestPreviewSegmentCopyEligibility(t *testing.T) {
     }
     if !segmentCopyOutputMatches(good,good,"out.mp4",8){t.Fatal("valid compatible result rejected")}
     if segmentCopyOutputMatches(good,good,"out.mp4",7){t.Fatal("wrong duration accepted")}
+    dropped:=good;dropped.Streams=append([]editStream(nil),good.Streams...);dropped.Streams[0].FrameCount="239"
+    if segmentCopyOutputMatches(good,dropped,"out.mp4",8){t.Fatal("dropped video frame accepted")}
     bad:=good;bad.Streams=append([]editStream(nil),good.Streams...);bad.Streams[1].Profile="HE-AAC"
     if segmentCopyOutputMatches(good,bad,"out.mp4",8){t.Fatal("non-LC audio accepted")}
 }
