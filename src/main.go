@@ -1062,13 +1062,19 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 	if isSpecialVideoPage(j.URL) {
 		var cleanup func()
 		var resolveErr error
-		args, cleanup, resolveErr = a.siteVideoDownloadArgs(ctx, j, args)
+        resolveCtx, stopResolve := context.WithTimeout(ctx, videoInfoTimeout)
+        args, cleanup, resolveErr = a.siteVideoDownloadArgs(resolveCtx, j, args)
+        stopResolve()
 		if resolveErr != nil {
 			return resolveErr, "CLIPCATCH-SITE-RESOLVE:" + resolveErr.Error()
 		}
 		defer cleanup()
 	}
-	cmd := hiddenCommandContext(ctx, a.ytDlp, args...)
+    // Cancel only this subprocess if metadata or pre-transfer preparation
+    // stalls; the job context stays alive to report a retryable error.
+    attemptCtx, stopAttempt := context.WithCancel(ctx)
+    defer stopAttempt()
+	cmd := hiddenCommandContext(attemptCtx, a.ytDlp, args...)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -1083,6 +1089,8 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 	}
 	a.setJobProcess(id, cmd)
 	defer a.clearJobProcess(id, cmd)
+    guard := newDownloadPreparationGuard(ctx, stopAttempt, videoInfoTimeout, videoPreparationTimeout)
+    defer guard.stop()
 	var errLines []string
 	var firstErrorLine string
 	var linesMu sync.Mutex
@@ -1093,7 +1101,9 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 		scanner := bufio.NewScanner(stdout)
 		scanner.Buffer(make([]byte, 4096), 512*1024)
 		for scanner.Scan() {
-			a.parseOutput(id, scanner.Text())
+            line:=scanner.Text()
+            guard.observe(line)
+			a.parseOutput(id, line)
 		}
 	}()
 	go func() {
@@ -1114,6 +1124,7 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 				errLines = errLines[1:]
 			}
 			linesMu.Unlock()
+            guard.observe(s)
 			if strings.Contains(s, "CLIP_") {
 				a.parseOutput(id, s)
 			}
@@ -1121,6 +1132,10 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 	}()
 	wg.Wait()
 	err = cmd.Wait()
+    guard.stop()
+    if timedOut:=guard.errorMessage();timedOut!="" {
+        return errors.New(timedOut),timedOut
+    }
 	if err != nil {
 		linesMu.Lock()
 		msg := strings.Join(errLines, "\n")
@@ -1146,7 +1161,12 @@ func (a *App) parseOutput(id, line string) {
 	if payload, ok := strings.CutPrefix(line, "CLIP_TITLE_JSON|"); ok {
 		var title string
 		if json.Unmarshal([]byte(payload), &title) == nil && title != "" {
-			a.mutateJob(id, func(j *Job) { j.Title = title })
+            a.mutateJob(id, func(j *Job) {
+                j.Title = title
+                if j.Detail == "영상 정보를 가져오는 중..." {
+                    j.Detail = "영상 정보 확인 완료 · 다운로드 준비 중..."
+                }
+            })
 		}
 		return
 	}
