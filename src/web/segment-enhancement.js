@@ -22,13 +22,22 @@
       const unit=document.createElement('span');unit.textContent=part;
       wrap.append(field,unit);cells.append(wrap);
       if(i<2){const dot=document.createElement('span');dot.className='ccw-clock-colon';dot.textContent=':';cells.append(dot);}
-      field.addEventListener('input',()=>syncClock());
+      // If a field starts at 0, the first typed digit replaces it.
+      // Also normalize pasted/typed leading zeroes (e.g. 0165 -> 165).
+      field.addEventListener('input',()=>{
+        if(/^0+\\d+$/.test(field.value))field.value=field.value.replace(/^0+(?=\\d)/,'');
+        syncClock();
+      });
       field.addEventListener('blur',()=>{
         const n=Number(field.value);
-        if(Number.isFinite(n)&&n>=0&&n<=Number(field.max))field.value=String(Math.floor(n));
+        if(field.value.trim()!==''&&Number.isFinite(n)&&n>=0&&n<=Number(field.max))
+          field.value=String(Math.floor(n));
         syncClock();
       });
       field.addEventListener('keydown',ev=>{
+        if(/^\\d$/.test(ev.key)&&!ev.ctrlKey&&!ev.metaKey&&!ev.altKey&&field.value==='0'){
+          ev.preventDefault();field.value=ev.key;syncClock();return;
+        }
         if(ev.key==='ArrowRight'&&i<2){ev.preventDefault();$('ccw'+prefix+['Minute','Second'][i]).focus();}
       });
     }
