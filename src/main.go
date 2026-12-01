@@ -57,6 +57,7 @@ type Job struct {
 	OutputMode         string           `json:"output_mode,omitempty"`
 	Task               string           `json:"task,omitempty"`
 	Segment            *segmentSpec     `json:"segment,omitempty"`
+    SegmentFallback    bool             `json:"-"` // a verified unsupported remote section may fall back to whole-source temp
 	StartedAt          int64            `json:"started_at,omitempty"`
 	DurationSeconds    float64          `json:"duration_seconds,omitempty"`
 	OriginalFile       string           `json:"original_file,omitempty"`
@@ -699,7 +700,7 @@ func (a *App) downloadArgsForAttempt(j *Job, impersonate bool, forceIPv4 ...bool
 	args := []string{
 		"--ignore-config", "--no-playlist", "--newline", "--progress",
 		"--encoding", "utf-8",
-		"--concurrent-fragments", "2",
+		"--concurrent-fragments", func()string{if j.Segment!=nil{return "4"};return "2"}(),
 		"--progress-template", "download:CLIP_PROGRESS|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
 		// JSON's ASCII escapes preserve Windows paths and multiline titles across pipes.
 		"--print", "before_dl:CLIP_TITLE_JSON|%(title)j",
@@ -945,6 +946,29 @@ func (a *App) runDownload(id string) {
 	if ctx.Err() != nil || a.isJobCancelled(id) {
 		return
 	}
+    // yt-dlp already requests remote time ranges. Retry with a *temporary*
+    // full source only for a positive "section unsupported" diagnostic, not
+    // network errors, access blocks, private videos or authentication errors.
+    // The fallback never puts that original in the user Downloads folder.
+    if err!=nil && j.Segment!=nil && segmentEligibleForLocalFallback(j.Segment,msg) &&
+        ctx.Err()==nil && !a.isJobCancelled(id) && a.isSegmentWorkspace(j) {
+        if cleanupErr:=a.cleanupSegmentWorkspace(j);cleanupErr==nil {
+            a.mutateJob(id,func(job *Job){
+                job.SegmentFallback=true
+                job.File="";job.OriginalFile="";job.Media=nil
+                job.DownloadDir="";job.Percent=0
+                job.Detail="서버가 구간 다운로드를 지원하지 않아. 원본을 임시 저장한 뒤 필요한 구간만 추출 중..."
+            })
+            fallback:=a.getJob(id)
+            if fallback==nil {err=errors.New("fallback job missing");msg=err.Error()
+            }else if e:=a.prepareSegmentWorkspace(fallback);e!=nil {
+                err=e;msg=e.Error()
+            }else{
+                err,msg=a.runDownloadAttempt(id,fallback,false)
+                j=fallback
+            }
+        }
+    }
 	if err != nil {
 		if msg == "" {
 			msg = err.Error()
