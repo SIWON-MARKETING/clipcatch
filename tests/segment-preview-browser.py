@@ -11,14 +11,14 @@ WEB=ROOT/'src'/'web'
 OUT=ROOT/'qa-output';OUT.mkdir(exist_ok=True)
 html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
-       'inline-download-ui.js','segment-enhancement.js']
+       'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.18')
+html=html.replace('__APP_VERSION__','2.0.1-test.19')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.18','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.19','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
-       'app_update':{'status':'current'},'update_required':False,
+       'app_update':{'status':'current'},'update_next_check_at':4102444800000,'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
 def serve(route):
     path=urlparse(route.request.url).path
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.18'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.20'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -213,15 +213,23 @@ with sync_playwright() as p:
     assert update_requests['check']==0,'Opening tabs or editing must not poll GitHub'
     page.locator('#settingsPanel > summary').click()
     expect(page.locator('#checkAppUpdate')).to_be_visible()
-    # Production-style: discovery is separate from installation. A new
-    # prerelease appears as available, and an explicit confirmation installs.
-    assert page.locator('#previewManualUpdateStatus').count()==0
+    # The new unobtrusive notice must not interrupt the edited caption.
+    expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     page.locator('#checkAppUpdate').click()
-    page.wait_for_function("()=>document.querySelector('#installAppUpdateFooter') && !document.querySelector('#installAppUpdateFooter').classList.contains('hidden')",timeout=10000)
+    expect(page.locator('#previewUpdateNotice')).to_be_visible()
+    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.20')
+    expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 설치')).to_be_disabled()
     assert update_requests['check']==1 and update_requests['install']==0,update_requests
-    page.on('dialog',lambda dialog:dialog.accept())
-    page.locator('#installAppUpdateFooter').click()
-    page.wait_for_function("()=>document.querySelector('#installAppUpdateFooter')",timeout=10000)
-    assert update_requests['check']==1 and update_requests['install']==1,update_requests
+    assert page.evaluate("ClipCatchPreviewUpdate.hasDraft()"),'Edited caption must count as unsaved work'
+    page.locator('#previewUpdateNotice button').filter(has_text='다음 실행 시 업데이트').click()
+    expect(page.locator('#previewUpdateNotice')).to_be_hidden()
+    assert update_requests['install']==0,'Deferring must never restart current work'
+    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.20'
+    # A clean next launch can install without interrupting the previous session.
+    page.reload()
+    page.wait_for_function("()=>localStorage.getItem('clipcatch-preview-deferred-update')===null",timeout=8000)
+    assert update_requests['install']==1,'Deferred update must only apply on next clean launch'
+    assert update_requests['check']==1,'No periodic GitHub polling'
+    assert not errors,errors
     browser.close()
-print('PASS: bottom-body center, 1080x1350 video overlay, optional Gaussian, HSV picker with five colors, and manual update')
+print('PASS: unchanged video editing and work-safe Preview update deferred to next launch')
