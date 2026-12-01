@@ -60,10 +60,26 @@
   syncClock();
 
   const css=document.createElement('link');css.rel='stylesheet';css.href='/segment-enhancement.css';document.head.append(css);
-  const hint=$('ccwModeHint');if(hint)hint.textContent='구간을 지정하고 본문과 영상 위치를 한 화면에서 조절해.';
-  const info=$('ccwPreviewEmpty');if(info)info.textContent='직접 MP4 링크면 미리보기 가능\n그 외 링크도 영상 위치는 출력에 반영돼';
-  const editNotice=$('ccwEdit').querySelector('.ccw-edit-notice');
-  if(editNotice)editNotice.textContent='기본형: 1080×1350 전체 영상 배경 + 본문 오버레이. 가우시안 블러를 켜면 원본 전부를 보여줘.';
+  // Preview-only layout cleanup: move existing controls, never replace their
+  // inputs, data, click handlers, download requests or render settings.
+  const edit=$('ccwEdit'),actions=$('ccwTrimActions');
+  if(edit&&actions)edit.append(actions);
+  const title=edit?.querySelector('.ccw-rowtitle');
+  if(title){title.firstChild.textContent='영상 구간';title.querySelector('small')?.remove();}
+  const preview=edit?.querySelector('.ccw-preview-area'),frame=$('ccwFrame');
+  const previewOptions=preview?.querySelector('.ccw-preview-options');
+  if(preview&&frame&&previewOptions)frame.after(previewOptions);
+  const previewTitle=preview?.querySelector('.ccw-preview-header span:first-child');
+  if(previewTitle)previewTitle.textContent='미리보기';
+  const blurHint=previewOptions?.querySelector('small');
+  if(blurHint)blurHint.textContent='원본 전체 표시';
+  const hint=$('ccwModeHint');if(hint)hint.textContent='';
+  const info=$('ccwPreviewEmpty');
+  if(info)info.textContent='직접 MP4 링크만 영상 미리보기 지원\n다른 링크도 문구와 위치는 출력에 반영돼요';
+  const editNotice=edit?.querySelector('.ccw-edit-notice');
+  if(editNotice)editNotice.hidden=true;
+  const previewNote=preview?.querySelector('.ccw-preview-note');
+  if(previewNote)previewNote.hidden=true;
   const buttons={clip:$('ccwTrimOnly'),carousel:$('ccwCreateCarousel')};
   // Replace only prototype trim buttons; retain the original full-download button.
   for(const kind of Object.keys(buttons)){
@@ -133,9 +149,11 @@
   buttons.carousel.addEventListener('click',()=>submit('carousel'));
   fetch('/api/segment/preset',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
     const note=document.querySelector('.ccw-preview-note');
-    if(note)note.textContent=d.installed_font
-      ?'영상 전체 카드 배경+본문 오버레이 · 선택형 가우시안 블러 · POP 글꼴'
-      :'ONE Mobile POP 글꼴을 설치해야 캐러셀 MP4로 출력할 수 있어.';
+    // Keep an actionable warning; remove repetitive default-layout descriptions.
+    if(note){
+      note.hidden=!!d.installed_font;
+      note.textContent=d.installed_font?'':'ONE Mobile POP 글꼴을 설치해야 캐러셀 MP4로 출력할 수 있어.';
+    }
   }).catch(()=>{});
   window.ClipCatchSegmentV2={
     clock:()=>({start:seconds('Start'),end:seconds('End')}),
