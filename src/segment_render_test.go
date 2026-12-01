@@ -4,7 +4,6 @@ import (
     "context"
     "encoding/json"
     "fmt"
-    "image/png"
     "net/http/httptest"
     "os"
     "os/exec"
@@ -53,16 +52,9 @@ func TestBridgeBodyDynamicPosition(t *testing.T) {
         t.Fatalf("body must expand upward by lines: 1(%d,%d,%d,%d) 2(%d,%d,%d,%d)",size1,n1,y1,p1,size2,n2,y2,p2)
     }
     if y2<800||y2>1250||p2<750 {t.Fatalf("body no longer lower card: y=%d photo=%d",y2,p2)}
-    shade:=filepath.Join(t.TempDir(),"shade.png")
-    if e:=makeSectionShade(shade,p2);e!=nil{t.Fatal(e)}
-    f,e:=os.Open(shade);if e!=nil{t.Fatal(e)};defer f.Close()
-    img,e:=png.Decode(f);if e!=nil{t.Fatal(e)}
-    if img.Bounds().Dx()!=1080||img.Bounds().Dy()!=1350 {t.Fatal("wrong caption mask size")}
-    top:=img.At(25,p2-1);_,_,_,ta:=top.RGBA()
-    bottom:=img.At(25,p2+1);br,bg,bb,ba:=bottom.RGBA()
-    if ta!=0 || ba!=0xffff || (br>>8)!=14 || (bg>>8)!=14 || (bb>>8)!=16 {
-        t.Fatalf("caption area must be solid black without gradient: topA=%d bottom=%d,%d,%d,%d",ta,br>>8,bg>>8,bb>>8,ba)
-    }
+    // This is now the bottom caption overlay zone, NOT a black region in
+    // the encoded video; the video spans the entire 1080x1350 card.
+    if y1 <= 675 || y2 <= 675 {t.Fatalf("caption left its lower overlay zone: %d %d",y1,y2)}
 }
 
 func TestPreviewSegmentAPIIsIsolatedAndRedditUsesExtensionOnly(t *testing.T) {
@@ -205,5 +197,44 @@ func TestPreviewCaptionCenterMeansBottomBodyZone(t *testing.T){
     }
     if got:=carouselCaptionTop(center,base,n,spacing);got==675-n*spacing/2{
         t.Fatal("center action MUST NOT put caption at overall carousel center")
+    }
+}
+
+func TestPreviewSectionFirstAndSafeFullFallback(t *testing.T){
+    j:=&Job{ID:"x",URL:"https://example.com/public.mp4",Task:"segment",Segment:&segmentSpec{Start:61,End:92,Kind:"clip"}}
+    defaultArgs:=segmentArgs(j,[]string{"-o","source.%(ext)s",j.URL})
+    if !strings.Contains(strings.Join(defaultArgs," "),"--download-sections"){
+        t.Fatal("Default must download requested section remotely")
+    }
+    j.SegmentFallback=true
+    fallbackArgs:=segmentArgs(j,[]string{"-o","source.%(ext)s",j.URL})
+    joined:=strings.Join(fallbackArgs," ")
+    if strings.Contains(joined,"--download-sections")||!strings.Contains(joined,"--max-filesize 1G"){
+        t.Fatalf("local whole-source fallback not confined to temp: %s",joined)
+    }
+    if fallbackArgs[len(fallbackArgs)-1]!=j.URL{t.Fatal("URL moved out of final position")}
+    if !segmentEligibleForLocalFallback(j.Segment,"ERROR: this extractor does not support section downloads"){
+        t.Fatal("explicit unsupported sections should trigger fallback")
+    }
+    for _,reason:=range []string{
+        "ERROR: HTTP 403 forbidden, section unavailable",
+        "ERROR: network timeout while downloading section",
+        "ERROR: Login required to access section",
+        "ERROR: video private section",
+    }{
+        if segmentEligibleForLocalFallback(j.Segment,reason){
+            t.Fatalf("must not bypass restrictions or repeat failed network download: %s",reason)
+        }
+    }
+    large:=&segmentSpec{Start:1200,End:1230}
+    if segmentEligibleForLocalFallback(large,"ERROR: section unsupported"){
+        t.Fatal("Must not silently fetch full long source")
+    }
+    input:=segmentSourceInput("source.mp4",true,62)
+    if strings.Join(input," ")!="-ss 62 -i source.mp4"{
+        t.Fatalf("local fallback must seek before input: %v",input)
+    }
+    if strings.Join(segmentSourceInput("source.mp4",false,62)," ")!="-i source.mp4"{
+        t.Fatal("partial source must start at zero in final encode")
     }
 }
