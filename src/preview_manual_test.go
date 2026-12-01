@@ -3,6 +3,8 @@ package main
 import(
     "context"
     "os"
+    "net/http/httptest"
+    "strings"
     "path/filepath"
     "testing"
     "time"
@@ -77,4 +79,30 @@ func TestPreviewDurationReportedForNormalAndSegmentDownloads(t *testing.T){
     }
     // Preview does not create or modify stable/TEST2 application directories.
     if p:=filepath.Join(os.Getenv("LOCALAPPDATA"),"Programs","ClipCatch-Test2");p==""{t.Fatal("unexpected empty path")}
+}
+
+func TestPreviewUpdateUIIsNonModalAndOnlyPreview(t *testing.T) {
+  oldChannel := appChannel
+  defer func(){appChannel=oldChannel}()
+  appChannel = "preview"
+  a := newApp(filepath.Join(t.TempDir(),"preview"),filepath.Join(t.TempDir(),"downloads"))
+  a.routes()
+  response := httptest.NewRecorder()
+  a.mux.ServeHTTP(response,httptest.NewRequest("GET","/",nil))
+  if response.Code != 200 {t.Fatalf("Preview page response: %d",response.Code)}
+  html := response.Body.String()
+  if !strings.Contains(html,"/preview-manual-update.js") {t.Fatal("Preview update notice not loaded")}
+  if strings.Contains(html,"<script src=\"/startup-update.js\"></script>") {t.Fatal("Blocking update wall should be omitted on Preview")}
+  js := httptest.NewRecorder()
+  a.mux.ServeHTTP(js,httptest.NewRequest("GET","/preview-manual-update.js",nil))
+  if js.Code != 200 {t.Fatalf("Preview update UI unavailable: %d",js.Code)}
+  body := js.Body.String()
+  for _, token := range []string{"clipcatch-preview-deferred-update","hasDraft","visibilitychange","update_next_check_at","다음 실행 시 업데이트","/api/install-app-update"} {
+    if !strings.Contains(body,token) {t.Errorf("Missing Preview safety flow: %s",token)}
+  }
+  appChannel = "stable"
+  a.routes()
+  hidden := httptest.NewRecorder()
+  a.mux.ServeHTTP(hidden,httptest.NewRequest("GET","/preview-manual-update.js",nil))
+  if hidden.Code != 404 {t.Fatalf("Preview-only script exposed on stable: %d",hidden.Code)}
 }
