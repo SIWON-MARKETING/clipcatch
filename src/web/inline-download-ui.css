@@ -44,7 +44,7 @@
 .ccw-trim-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:22px}
 .ccw-trim-actions button{padding:15px 19px;border-radius:11px;font-weight:850;font-size:13px;cursor:pointer}
 .ccw-trim-actions .ccw-download{background:#d9ff57;border:0;color:#17220c}
-.ccw-trim-actions .ccw-carousel{background:#293745;color:#eef8e7;border:1px solid #719052}
+.ccw-trim-actions .ccw-carousel{background:#d9ff57;color:#17220c;border:0}
 .ccw-trim-actions small{color:#acbbca;font-size:11px;line-height:1.6}
 .ccw-status{font-size:11px;color:#c4e2a2;line-height:1.6;margin:6px 0 0}
 .ccw-status[data-error=true]{color:#ffbdb9}
