@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.24')
+html=html.replace('__APP_VERSION__','2.0.1-test.25')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.24','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.25','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_next_check_at':4102444800000,'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.25'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.26'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -151,7 +151,9 @@ with sync_playwright() as p:
     assert page.locator('#ccwPalette button').nth(2).get_attribute('data-ccw-color')=='#FFFF00'
     assert page.locator('#ccwSV').count()==1 and page.locator('#ccwHue').count()==1
     assert page.locator('#ccwColorConfirm').count()==1 and page.locator('#ccwColorCancel').count()==1
-    expect(page.locator('#ccwViewportDetails')).not_to_have_attribute('open', '')
+    assert page.locator('#ccwViewportDetails,#ccwViewX,#ccwViewY,#ccwResetView').count()==0, 'Video position adjustment UI must be removed'
+    assert page.evaluate('ClipCatchTrimUI.getDraft().viewX')==50
+    assert page.evaluate('ClipCatchTrimUI.getDraft().viewY')==50
     page.locator('#ccwColorToggle').click()
     expect(page.locator('#ccwColorPopover')).to_be_visible()
     pop=page.locator('#ccwColorPopover').evaluate("""el=>{
@@ -198,8 +200,7 @@ with sync_playwright() as p:
     assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
     style=page.locator('#ccwPreviewText').evaluate("(el)=>getComputedStyle(el).webkitTextStrokeColor")
     assert style=='rgb(17, 17, 17)',style
-    # The video itself must no longer shift its viewport on mouse drag.
-    # The preexisting X/Y sliders below the preview still work.
+    # Neither dragging the video nor sliders may change its centered framing.
     page.locator('#ccwVideoRegion').scroll_into_view_if_needed()
     rect=page.locator('#ccwVideoRegion').bounding_box()
     assert rect and rect['width']>150 and rect['height']>150,rect
@@ -211,11 +212,9 @@ with sync_playwright() as p:
     page.mouse.up()
     after_drag=page.evaluate("()=>({x:ClipCatchTrimUI.getDraft().viewX,y:ClipCatchTrimUI.getDraft().viewY})")
     assert before_drag==after_drag,('Mouse dragging unexpectedly changed the video viewport',before_drag,after_drag)
-    page.locator('#ccwViewportDetails').evaluate("(el)=>el.open=true")
-    page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
-    page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
-    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='cover',draft
+    assert draft['viewX']==50 and draft['viewY']==50 and draft['fit']=='cover',draft
+    assert page.locator('#ccwVideo').evaluate("(el)=>getComputedStyle(el).objectPosition")=='50% 50%'
     page.locator('#ccwGaussianBlur').check()
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
     assert draft['gaussianBlur'] and draft['fit']=='contain',draft
@@ -231,20 +230,20 @@ with sync_playwright() as p:
     assert len(posted)==2 and posted[1]['kind']=='carousel' and '첫 줄' in posted[1]['caption'],posted
     assert posted[1]['size']==90 and posted[1]['x']==50,posted
     assert posted[1]['position']=='center' and posted[1]['color']=='#c83264',posted
-    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover' and not posted[1]['gaussian_blur'],posted
+    assert posted[1]['view_x']==50 and posted[1]['view_y']==50 and posted[1]['fit']=='cover' and not posted[1]['gaussian_blur'],posted
     expect(page.locator('#ccwInlineStatus')).to_contain_text('3.7초')
     page.screenshot(path=str(OUT/'preview-v2-inline-editor-1366.png'),full_page=False)
     page.locator('#ccwResetStyle').click()
     assert page.evaluate('ClipCatchTrimUI.getDraft().advanced') is False
     assert page.evaluate('ClipCatchTrimUI.getDraft().position')=='auto'
-    page.locator('#ccwResetView').click()
     assert page.evaluate('ClipCatchTrimUI.getDraft().viewX')==50
+    assert page.evaluate('ClipCatchTrimUI.getDraft().viewY')==50
     page.set_viewport_size({'width':390,'height':844})
     expect(page.locator('#ccwFrame')).to_be_visible()
     order=page.evaluate("""()=>{
       const a=id=>document.getElementById(id).getBoundingClientRect();
       return {control:a('ccwCopySection').bottom,preview:a('ccwFrame').top,
-              previewEnd:a('ccwViewportDetails').bottom,action:a('ccwTrimActions').top,
+              previewEnd:a('ccwFrame').bottom,action:a('ccwTrimActions').top,
               viewportWidth:innerWidth,bodyWidth:document.documentElement.scrollWidth};
     }""")
     assert order['control']<order['preview']<order['previewEnd']<order['action'],order
@@ -263,7 +262,7 @@ with sync_playwright() as p:
     page.locator('#checkAppUpdate').click()
     expect(page.locator('#previewUpdateNotice')).to_be_visible()
     expect(page.locator('#previewUpdateFullDialog')).not_to_have_attribute('open','')
-    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.25')
+    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.26')
     expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 업데이트')).to_be_enabled()
     assert update_requests['check']==1 and update_requests['install']==0,update_requests
     assert page.evaluate("ClipCatchPreviewUpdate.hasDraft()"),'Edited caption must count as unsaved work'
@@ -278,7 +277,7 @@ with sync_playwright() as p:
     page.locator('#previewUpdateNotice button').filter(has_text='다음 실행 시 업데이트').click()
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     assert update_requests['install']==0,'Deferring must never restart current work'
-    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.25'
+    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.26'
 
     # Starting a clean workspace must use the blocking dialog from the stable flow.
     # Simply choosing the section editor is NOT an unsaved draft.
