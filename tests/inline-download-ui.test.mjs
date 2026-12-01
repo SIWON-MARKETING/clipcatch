@@ -109,16 +109,41 @@ test('draggable text snaps to midpoint; one-click full-card center then restore 
  assert.equal(state.advanced,false);assert.equal(state.position,'auto');
  assert.equal(state.body,'본문');
 });
-test('preview viewpoint changes independently of caption position, output always cover',()=>{
+test('preview viewpoint changes independently of caption position, output always contain',()=>{
  const {create,win}=fakeUI();
  create('ccwViewX').value='78';create('ccwViewX').dispatch('input');
  create('ccwViewY').value='15';create('ccwViewY').dispatch('input');
  let st=win.ClipCatchTrimUI.getDraft();
  assert.equal(st.viewX,78);assert.equal(st.viewY,15);
- assert.equal(st.x,50);assert.equal(st.fit,'cover');
- assert.equal(create('ccwVideo').style.objectFit,'cover');
+ assert.equal(st.x,50);assert.equal(st.fit,'contain');
+ assert.equal(create('ccwVideo').style.objectFit,'contain');
  assert.equal(create('ccwVideo').style.objectPosition,'78% 15%');
  create('ccwResetView').click();
  st=win.ClipCatchTrimUI.getDraft();
  assert.equal(st.viewX,50);assert.equal(st.viewY,50);
+});
+
+
+test('color controls stay hidden until user opens the palette',()=>{
+ const {create}=fakeUI();
+ const pop=create('ccwColorPopover');
+ pop.hidden=true;
+ create('ccwColorToggle').click();
+ assert.equal(pop.hidden,false);
+ assert.equal(create('ccwColorToggle').attributes['aria-expanded'],'true');
+ create('ccwHex').value='#2187D5';create('ccwHex').dispatch('input');
+ assert.equal(create('ccwColorSample').style.background,'#2187d5');
+ create('ccwColorToggle').click();
+ assert.equal(pop.hidden,true);
+ assert.equal(create('ccwColorToggle').attributes['aria-expanded'],'false');
+});
+test('preview caption has no bottom or right anchor and optional viewport is compact',()=>{
+ const {create}=fakeUI();
+ const t=create('ccwPreviewText');
+ assert.equal(t.style.bottom,'auto');
+ assert.equal(t.style.right,'auto');
+ assert.equal(t.style.height,'auto');
+ assert.equal(t.style.overflowWrap,'normal');
+ assert.equal(t.style.textAlign,'center');
+ assert.ok(create('ccwViewportDetails'));
 });
