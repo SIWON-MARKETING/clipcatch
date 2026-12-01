@@ -104,7 +104,7 @@ function renderUpdate(st){
  state=st;
  if(st?.channel!=='preview')return;
  if(st.app_update?.status==='current'){
-  if(!installing)storage.clear();
+  if(!installing&&storage.get()===st.version)storage.clear(); // Do not erase deferral while a fresh release check is pending.
   hideUpdate();return;
  }
  if(paused){hideUpdate();return;}
@@ -142,7 +142,7 @@ function renderUpdate(st){
  small.hidden=true;
  fullTitle.textContent='새 버전이 있어요. 업데이트 후 이용해 주세요.';
  fullVersion.textContent='Preview V2 '+(st.version||uiVersion)+' → '+version;
- fullInfo.textContent='새 작업을 시작하기 전 업데이트를 진행해 주세요.\\n기존에 저장한 파일은 유지돼요.';
+ fullInfo.textContent='새 작업을 시작하기 전 업데이트를 진행해 주세요.\n기존에 저장한 파일은 유지돼요.';
  fullNotes.textContent=st.app_update.notes||'공식 GitHub 시험판 업데이트입니다.';
  fullError.textContent=installFailure;
  fullInstall.disabled=!canInstall(st)||installing;
