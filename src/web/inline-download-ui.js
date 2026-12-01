@@ -135,12 +135,11 @@ label.addEventListener('keydown',e=>{
  const step=e.shiftKey?10:1;
  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
  e.preventDefault();
- changeTextXY(state.advanced?state.x:50+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),
-              state.advanced?state.y:72);
- if(e.key==='ArrowLeft')changeTextXY(state.x-step,state.y);
- if(e.key==='ArrowRight')changeTextXY(state.x+step,state.y);
- if(e.key==='ArrowUp')changeTextXY(state.x,state.y-step);
- if(e.key==='ArrowDown')changeTextXY(state.x,state.y+step);
+ const x=state.advanced?state.x:50;
+ const y=state.advanced?state.y:(geometry(state.body).bodyY+geometry(state.body).textHeight/2)/1350*100;
+ const dx=e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0;
+ const dy=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
+ changeTextXY(x+dx,y+dy);
 });
 function viewChange(x,y){
  state.viewX=clamp(Math.round(x),0,100);state.viewY=clamp(Math.round(y),0,100);
