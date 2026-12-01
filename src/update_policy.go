@@ -230,7 +230,9 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 	if a.updateCheck.failures > 0 {
 		base = check.hooks.now()
 	}
-	a.updateCheck.nextAutomatic = base.Add(updateCheckDelay(check.trial, a.updateCheck.failures, full))
+	delay := updateCheckDelay(check.trial, a.updateCheck.failures, full)
+	if isPreviewBuild() { delay = 15 * time.Minute } // Only check when the user acts, never on a timer.
+	a.updateCheck.nextAutomatic = base.Add(delay)
 	if err != nil {
 		var retryErr *updateRetryError
 		if errors.As(err, &retryErr) && retryErr.retryAt.After(a.updateCheck.nextServerCheck) {
