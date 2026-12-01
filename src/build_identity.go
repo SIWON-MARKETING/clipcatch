@@ -20,7 +20,11 @@ type buildIdentity struct {
 }
 
 func currentBuildIdentity() buildIdentity {
-	return buildIdentity{runtimeAppID(), appChannel, appVersion, stableShareURL}
+    share:=stableShareURL
+    if isPreviewBuild() {
+        share="https://github.com/"+clipCatchReleaseRepo+"/releases/tag/"+previewReleasePrefix+appVersion
+    }
+	return buildIdentity{runtimeAppID(), appChannel, appVersion, share}
 }
 func validateBuildIdentity(b buildIdentity) error {
 	if b.Channel == "stable" && b.App == "clipcatch" {
