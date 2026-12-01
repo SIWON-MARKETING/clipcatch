@@ -2,6 +2,7 @@ package main
 
 import (
     "encoding/json"
+    "math"
     "strings"
     "testing"
 )
@@ -58,7 +59,8 @@ func TestPreviewCaptionAutoRisesAfterFontEditAndCenterButton(t *testing.T){
     _,_,top1,photo1,e:=segmentBodyLayout(one);if e!=nil{t.Fatal(e)}
     _,_,top3,photo3,e:=segmentBodyLayout(three);if e!=nil{t.Fatal(e)}
     if top3>=top1||photo3>=photo1{t.Fatalf("Extra lines did not rise: %d,%d -> %d,%d",top1,photo1,top3,photo3)}
-    spacing:=int(float64(92)*1.2+0.5)
+    size:=92
+    spacing:=int(math.Round(float64(size)*1.2))
     if got:=carouselCaptionTop(three,top3,3,spacing);got!=top3{
         t.Fatalf("Advanced colors/fonts pinned caption away from bottom panel: got %d want %d",got,top3)
     }
