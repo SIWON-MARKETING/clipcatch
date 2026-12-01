@@ -464,6 +464,16 @@ func carouselCaptionTop(s *segmentSpec, defaultTop, lines, lineSpacing int)int{
     return max(0,min(1350-lines*lineSpacing,y))
 }
 
+// Bridge style C applies a centered 14px #111 stroke BEFORE filling the
+// POP glyphs. FFmpeg's drawtext borderw draws outward, so 7px produces the
+// closest equivalent to the visible half of Canvas/CSS's 14px centered stroke.
+func carouselCaptionDrawText(fontName,label,colorHex string,size int,textX string,y int)string{
+    return ",drawtext=fontfile="+fontName+":textfile="+label+":expansion=none"+
+        ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
+        ":borderw=7:bordercolor=0x111111"+
+        ":x="+textX+":y="+strconv.Itoa(y)
+}
+
 func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s *segmentSpec,duration float64,hasAudio bool)(string,error){
     if s==nil{return "",errors.New("no segment options")}
     font,ok:=installedPopFont();if !ok{return "",errors.New("POP font not installed")}
@@ -490,13 +500,7 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
         if line=="" {continue}
         label:=fmt.Sprintf("caption-%02d.txt",i)
         if err=os.WriteFile(filepath.Join(work,label),[]byte(line),0600);err!=nil{return "",err}
-        base+=",drawtext=fontfile="+fontName+":textfile="+label+":expansion=none"+
-            ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
-            // Source-of-truth: video-overlay C style uses a #111 14px
-            // CENTERED stroke, painted BEFORE white text fills. FFmpeg drawtext
-            // borderw=7 approximates the outward half of the 14px stroke.
-            ":borderw=7:bordercolor=0x111111"+
-            ":x="+textX+":y="+strconv.Itoa(textYAnchor+i*lineSpacing)
+        base+=carouselCaptionDrawText(fontName,label,colorHex,size,textX,textYAnchor+i*lineSpacing)
     }
     base+="[outv]"
     temp:=filepath.Join(work,"carousel.mp4")
