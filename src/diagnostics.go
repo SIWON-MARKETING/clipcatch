@@ -252,14 +252,14 @@ func safeErrorCode(code string) string {
 		return code
 	}
 	switch code {
-	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-199", "CC-201", "CC-312", "CC-313", "CC-314", "CC-315", "CC-401", "CC-402", "CC-421":
+	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-110", "CC-111", "CC-199", "CC-201", "CC-312", "CC-313", "CC-314", "CC-315", "CC-401", "CC-402", "CC-421":
 		return code
 	}
 	return "CC-199"
 }
 func isDownloadErrorCode(code string) bool {
 	switch code {
-	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-199", "CC-201":
+	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-110", "CC-111", "CC-199", "CC-201":
 		return true
 	}
 	return false
