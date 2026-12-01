@@ -21,7 +21,7 @@ import (
 
 // clipcatch is the public distribution repository. No access token is needed to check releases.
 const (
-	clipCatchReleaseRepo = "shindongyoon-siwon/clipcatch"
+	clipCatchReleaseRepo = "SIWON-MARKETING/clipcatch"
 	clipCatchReleaseAPI  = "https://api.github.com/repos/" + clipCatchReleaseRepo + "/releases/latest"
 )
 
@@ -135,6 +135,7 @@ func fetchLatestRelease() (verifiedRelease, error) {
 	return fetchLatestReleaseContext(context.Background())
 }
 func fetchLatestReleaseContext(ctx context.Context) (verifiedRelease, error) {
+	if isPreviewBuild() { return fetchLatestPreviewReleaseContext(ctx) }
 	if isTrialBuild() {
 		return fetchTrialReleases()
 	}
@@ -187,10 +188,6 @@ func (a *App) checkAppUpdate() {
 }
 
 func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
-	if isPreviewBuild() {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "skipped": true, "message": "독립 실행형 Preview는 자동 업데이트를 사용하지 않아"})
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2048)
 	var input struct {
 		Automatic bool `json:"automatic"`
@@ -223,10 +220,6 @@ func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
-	if isPreviewBuild() {
-		writeError(w, http.StatusConflict, "Preview는 독립 실행형이야. 새 EXE를 따로 받아 실행해줘.")
-		return
-	}
 	if runtime.GOOS != "windows" {
 		writeError(w, 400, "Windows에서만 설치할 수 있습니다.")
 		return
@@ -247,7 +240,13 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "\uD30C\uC77C \uC120\uD0DD\uC744 \uB9C8\uCE5C \uD6C4 \uC5C5\uB370\uC774\uD2B8\uD574 \uC8FC\uC138\uC694.")
 		return
 	}
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if err := validatePreviewUpdate(a.latestRelease); err != nil {
+			a.mu.Unlock()
+			writeError(w, 409, err.Error())
+			return
+		}
+	} else if isTrialBuild() {
 		if err := validateTrialUpdate(a.latestRelease); err != nil {
 			a.mu.Unlock()
 			writeError(w, 409, err.Error())
@@ -288,7 +287,9 @@ func releaseChecksum(rel verifiedRelease) (string, error) {
 			return "", fmt.Errorf("검증 파일을 가져오지 못했습니다: %w", err)
 		}
 		var parsed string
-		if trialVersionRE.MatchString(rel.Version) {
+		if isPreviewBuild() {
+			parsed, err = readNamedChecksum(txt, previewAssetName)
+		} else if trialVersionRE.MatchString(rel.Version) {
 			parsed, err = readNamedChecksum(txt, trialAssetName)
 		} else {
 			parsed, err = readAppChecksum(txt)
@@ -445,7 +446,12 @@ func launchManualRepair(source, target string) error {
 }
 
 func (a *App) downloadAndInstall(rel verifiedRelease, target string) {
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if e := validatePreviewUpdate(rel); e != nil {
+			a.setUpdate(UpdateInfo{Status: "error", Detail: e.Error()})
+			return
+		}
+	} else if isTrialBuild() {
 		if e := validateTrialUpdate(rel); e != nil {
 			a.setUpdate(UpdateInfo{Status: "error", Detail: e.Error()})
 			return
@@ -563,7 +569,6 @@ func installedExePath() string {
 
 // One-time migration to a stable per-user location: subsequent updates do not need ZIP extraction.
 func installAndRelaunch() bool {
-	if isPreviewBuild() { return false }
 	if runtime.GOOS != "windows" || os.Getenv("LOCALAPPDATA") == "" || os.Getenv("CLIPCATCH_PORTABLE") == "1" {
 		return false
 	}
