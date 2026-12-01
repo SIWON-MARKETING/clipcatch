@@ -87,7 +87,8 @@ with sync_playwright() as p:
         color:c.webkitTextStrokeColor,order:c.paintOrder}
     }""")
     assert abs(outline['stroke']-outline['expected'])<0.1 and outline['stroke']>0,outline
-    assert outline['color']=='rgb(17, 17, 17)' and outline['order']=='stroke fill',outline
+    # Chromium serializes 'stroke fill' as 'stroke' (default trailing fill omitted).
+    assert outline['color']=='rgb(17, 17, 17)' and outline['order'] in ('stroke','stroke fill'),outline
     for button in ('#ccwTrimOnly','#ccwCreateCarousel'):
         actual=page.locator(button).evaluate("(el)=>getComputedStyle(el).backgroundColor")
         assert actual=='rgb(217, 255, 87)',(button,actual)
