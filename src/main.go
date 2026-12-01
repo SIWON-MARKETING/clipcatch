@@ -211,15 +211,14 @@ func (a *App) routes() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		html := strings.ReplaceAll(strings.Replace(string(b), "</body>", "<script src=\"/premiere.js\"></script><script src=\"/quality.js\"></script><script src=\"/workspace-tabs.js\"></script><script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script></body>", 1), "__APP_VERSION__", appVersion)
-        // Manual Preview updates must never open the mandatory startup wall
-        // or automatically poll on focus, click, timer, or app startup.
+        // Preview uses a non-modal update notice and user-activity checks, not the mandatory startup wall.
         if isPreviewBuild() {
             html = strings.Replace(html, "<script src=\"/startup-update.js\"></script>", "", 1)
         }
 		if isTrialBuild() {
 			html = strings.Replace(html, "</body>", "<script src=\"/inline-download-ui.js\"></script></body>", 1)
 			if isPreviewBuild() {
-				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script></body>", 1)
+				html = strings.Replace(html, "</body>", "<script src=\"/segment-enhancement.js\"></script><script src=\"/preview-manual-update.js\"></script></body>", 1)
 			}
 		}
 		_, _ = w.Write([]byte(html))
@@ -307,6 +306,15 @@ func (a *App) routes() {
 		}
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(b)
+	})
+	mux.HandleFunc("GET /preview-manual-update.js", func(w http.ResponseWriter, r *http.Request) {
+		if !isPreviewBuild() { http.NotFound(w, r); return }
+		b, err := pages.ReadFile("web/preview-manual-update.js")
+		if err != nil { http.NotFound(w, r); return }
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /workspace-tabs.js", func(w http.ResponseWriter, r *http.Request) {
 		b, e := pages.ReadFile("web/workspace-tabs.js")
