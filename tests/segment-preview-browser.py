@@ -90,7 +90,7 @@ with sync_playwright() as p:
     assert page.locator('#ccwCenterText').count()==1
     page.locator('#ccwCopy').fill('첫 줄')
     before=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
-    page.locator('#ccwCopy').fill('첫 줄\\n둘째 줄\\n셋째 줄')
+    page.locator('#ccwCopy').fill('첫 줄\n둘째 줄\n셋째 줄')
     after=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
     assert after<before,(before,after)
     page.locator('#ccwHex').fill('#C83264')
