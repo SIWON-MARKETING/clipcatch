@@ -150,16 +150,54 @@ function updateColor(hex,updateHSV=true){
  showPickerPosition();
  emitChanged();
 }
+// Move the popup OUT of scrolling/overflow-clipped download panels. Keep it
+// inside the visual viewport, and scroll within it on short laptop windows.
+const colorPopup=$('ccwColorPopover');
+function positionColorPopup(){
+ if(colorPopup.hidden)return;
+ const toggle=$('ccwColorToggle');
+ const r=toggle.getBoundingClientRect();
+ const width=typeof window.innerWidth==='number'?window.innerWidth:1366;
+ const height=typeof window.innerHeight==='number'?window.innerHeight:768;
+ const margin=12;
+ const maxHeight=Math.max(180,height-2*margin);
+ colorPopup.style.maxHeight=maxHeight+'px';
+ colorPopup.style.position='fixed';
+ colorPopup.style.right='auto';
+ colorPopup.style.bottom='auto';
+ colorPopup.style.zIndex='2147483000';
+ const popupHeight=Math.min(colorPopup.getBoundingClientRect().height||maxHeight,maxHeight);
+ const popupWidth=Math.min(colorPopup.getBoundingClientRect().width||352,Math.max(200,width-2*margin));
+ let top=r.bottom+8;
+ // Prefer opening above the button if the editor is near the window bottom.
+ if(top+popupHeight>height-margin && r.top-popupHeight-8>=margin)top=r.top-popupHeight-8;
+ else if(top+popupHeight>height-margin)top=Math.max(margin,height-margin-popupHeight);
+ colorPopup.style.top=Math.max(margin,top)+'px';
+ colorPopup.style.left=Math.max(margin,Math.min(r.left,width-margin-popupWidth))+'px';
+}
 function closePalette(){
- $('ccwColorPopover').hidden=true;
+ colorPopup.hidden=true;
  $('ccwColorToggle').setAttribute('aria-expanded','false');
 }
 $('ccwColorToggle').addEventListener('click',()=>{
- const pop=$('ccwColorPopover');
- if(pop.hidden){picker.previous=state.color;pop.hidden=false;showPickerPosition();}
- else closePalette();
- $('ccwColorToggle').setAttribute('aria-expanded',String(!pop.hidden));
+ if(colorPopup.hidden){
+  picker.previous=state.color;
+  // A fixed child of an overflow/transform parent may still be clipped.
+  // Attaching to body removes every clipping ancestor, including footer panels.
+  if(document.body&&colorPopup.parentElement!==document.body)document.body.appendChild(colorPopup);
+  colorPopup.hidden=false;
+  showPickerPosition();
+  positionColorPopup();
+ }else closePalette();
+ $('ccwColorToggle').setAttribute('aria-expanded',String(!colorPopup.hidden));
 });
+if(typeof window!=='undefined'&&window.addEventListener){
+ window.addEventListener('resize',positionColorPopup);
+ window.addEventListener('scroll',positionColorPopup,true);
+}
+if(typeof document!=='undefined'&&document.addEventListener){
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!colorPopup.hidden)closePalette();});
+}
 $('ccwColorCancel').addEventListener('click',()=>{
  updateColor(picker.previous);closePalette();
 });
