@@ -22,10 +22,10 @@ jobs:
           persist-credentials: false
       - name: Verify authorized pinned release before remote dispatch
         env:
-          HUB_URL: \${{ secrets.CLIPCATCH_FLEET_HUB_URL }}
-          HUB_ADMIN_TOKEN: \${{ secrets.CLIPCATCH_FLEET_ADMIN_TOKEN }}
-          ALLOW_STABLE: \${{ secrets.CLIPCATCH_FLEET_ALLOW_STABLE }}
-          GH_TOKEN: \${{ github.token }}
+          HUB_URL: ${{ secrets.CLIPCATCH_FLEET_HUB_URL }}
+          HUB_ADMIN_TOKEN: ${{ secrets.CLIPCATCH_FLEET_ADMIN_TOKEN }}
+          ALLOW_STABLE: ${{ secrets.CLIPCATCH_FLEET_ALLOW_STABLE }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           python3 - <<'PY'
