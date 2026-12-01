@@ -13,9 +13,9 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','startup-update.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.11')
+html=html.replace('__APP_VERSION__','2.0.1-test.12')
 posted=[]
-state={'version':'2.0.1-test.11','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.12','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -33,7 +33,7 @@ def serve(route):
         data=route.request.post_data_json
         posted.append(data)
         state['jobs'].insert(0,{'id':'preview-test-'+str(len(posted)),'status':'done',
-            'file':'C:\\ClipCatch\\Downloads\\test.mp4','percent':100,'detail':'downloaded'})
+            'file':'C:\\ClipCatch\\Downloads\\test.mp4','percent':100,'detail':'downloaded','duration_seconds':3.7})
         route.fulfill(status=202,json={'ok':True,'job_id':'preview-test-'+str(len(posted)),'kind':data['kind']})
     elif path=='/api/state':route.fulfill(json=state)
     elif path=='/api/browser-link/status':route.fulfill(json={'paired':False})
@@ -63,7 +63,10 @@ with sync_playwright() as p:
     page.locator('#ccwEndMinute').fill('1')
     page.locator('#ccwEndSecond').fill('55')
     expect(page.locator('#ccwDuration')).to_contain_text('00:00:35')
-    page.locator('#ccwBodyToggle').click()
+    assert page.locator('#ccwDetailOpen').count()==0,'Separate detailed-editor button must be removed'
+    assert page.locator('#ccwDetailDialog').count()==0,'Separate modal must be removed'
+    expect(page.locator('#ccwFontSize')).to_be_visible()
+    assert page.locator('#ccwFontSize').get_attribute('type')=='number'
     page.locator('#ccwCopy').fill('아래에서 나온 새로운 소식\n두 번째 줄의 본문')
     expect(page.locator('#ccwPreviewText')).to_contain_text('아래에서 나온')
     assert page.locator('#ccwInlineNumber').count()==0,'Yellow number must not be inserted'
@@ -76,12 +79,22 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'preview-v2-six-fields-basic-1366.png'),full_page=False)
     assert dimensions['width']>=210,dimensions
     assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).backgroundImage')=='none'
-    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='contain'
+    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='cover'
     # The Bridge body template dynamically pushes two lines higher than one line.
     geometry=page.evaluate("ClipCatchSegmentV2.geometry('첫 줄\\n둘째 줄')")
     assert geometry['bodyY']>=800 and geometry['photoY']<1100,geometry
     assert page.evaluate("getComputedStyle(document.querySelector('#ccwPreviewText')).position")=='absolute'
     page.screenshot(path=str(OUT/'preview-v2-six-fields-basic-1366.png'),full_page=False)
+    page.locator('#ccwFontSize').fill('90')
+    page.locator('#ccwX').fill('49')
+    page.locator('#ccwY').fill('51')
+    draft=page.evaluate('ClipCatchTrimUI.getDraft()')
+    assert draft['size']==90 and draft['x']==50 and draft['y']==50 and draft['advanced'],draft
+    assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
+    page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+    page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
+    draft=page.evaluate('ClipCatchTrimUI.getDraft()')
+    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='cover',draft
     page.locator('#ccwTrimOnly').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==1,posted
@@ -89,18 +102,20 @@ with sync_playwright() as p:
     page.locator('#ccwCreateCarousel').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==2 and posted[1]['kind']=='carousel' and '본문' in posted[1]['caption'],posted
-    page.locator('#ccwDetailOpen').click()
-    expect(page.locator('#ccwDetailDialog')).to_be_visible()
-    page.screenshot(path=str(OUT/'preview-v2-advanced-1366.png'),full_page=False)
-    page.locator('#ccwFontSize').fill('90')
-    page.locator('#ccwApplyStyle').click()
-    assert page.evaluate('ClipCatchTrimUI.getDraft().advanced') is True
-    page.locator('#ccwDetailOpen').click()
+    assert posted[1]['size']==90 and posted[1]['x']==50 and posted[1]['y']==50,posted
+    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover',posted
+    expect(page.locator('#ccwInlineStatus')).to_contain_text('3.7초')
+    page.screenshot(path=str(OUT/'preview-v2-inline-editor-1366.png'),full_page=False)
     page.locator('#ccwResetStyle').click()
     assert page.evaluate('ClipCatchTrimUI.getDraft().advanced') is False
+    page.locator('#ccwResetView').click()
+    assert page.evaluate('ClipCatchTrimUI.getDraft().viewX')==50
+    page.set_viewport_size({'width':390,'height':844})
+    expect(page.locator('#ccwFrame')).to_be_visible()
+    page.screenshot(path=str(OUT/'preview-v2-inline-editor-mobile.png'),full_page=True)
     assert not errors,errors
     # Existing full download button must still be available in original mode.
     page.locator('#ccwAll').click()
     expect(page.locator('#downloadBtn')).to_be_visible()
     browser.close()
-print('PASS: 6 numeric time fields, real segment POST, locked Bridge-style body, detail edit and original download')
+print('PASS: six clocks, numeric font, midpoint snap, viewpoint payload, elapsed seconds, full-bleed and original download')
