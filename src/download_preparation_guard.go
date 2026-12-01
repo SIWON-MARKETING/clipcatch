@@ -63,7 +63,9 @@ func (g *downloadPreparationGuard) observe(line string){
     // unrelated yt-dlp stderr lines must not disable the timeout.
     stage:=int32(0)
     if strings.Contains(line,"CLIP_PROGRESS|") || strings.Contains(line,"CLIP_FILE_JSON|") ||
-        strings.Contains(line,"CLIP_FILE|") {stage=2
+        strings.Contains(line,"CLIP_FILE|") ||
+        strings.Contains(line,"[download] Destination:") || strings.Contains(line,"[download] 100%") ||
+        strings.Contains(line,"[ffmpeg] Destination:") {stage=2
     } else if strings.Contains(line,"CLIP_TITLE_JSON|") || strings.Contains(line,"CLIP_TITLE|") {
         stage=1
     }
