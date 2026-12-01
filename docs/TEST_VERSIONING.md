@@ -22,6 +22,12 @@
 - [2.0.1-test.9](test-builds/2.0.1-test.9.md)
 - [2.0.1-test.10](test-builds/2.0.1-test.10.md)
 
+## 현재 시험판 실행파일 (조직 GitHub)
+
+- **권장 시험판**: [ClipCatch Preview V2 test.11 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.11) — CI를 통과한 Windows 빌드가 게시됨. 실제 사용자 PC 검증은 별도.
+- **과거 보관용**: [test.10 Pre-release](https://github.com/SIWON-MARKETING/clipcatch/releases/tag/preview-v2.0.1-test.10) — 이전 Windows QA 미통과 버전. 보존/비교용이며 사용 비권장.
+- **정식 운영판**: [Stable Releases](https://github.com/SIWON-MARKETING/clipcatch/releases/latest) — Preview와 별도.
+
 ## Preview 실행파일 보관 규칙 (2026-12-01)
 
 - **정식 버전**은 `main`에서 빌드하고 `vX.Y.Z` 릴리스(최신판)에만 등록한다.
