@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.15')
+html=html.replace('__APP_VERSION__','2.0.1-test.16')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.15','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.16','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.15'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.16'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -119,11 +119,36 @@ with sync_playwright() as p:
     expect(page.locator('#ccwViewportDetails')).not_to_have_attribute('open', '')
     page.locator('#ccwColorToggle').click()
     expect(page.locator('#ccwColorPopover')).to_be_visible()
+    pop=page.locator('#ccwColorPopover').evaluate("""el=>{
+      const rect=el.getBoundingClientRect();
+      return {inBody:el.parentElement===document.body,top:rect.top,
+        bottom:rect.bottom,max:innerHeight,position:getComputedStyle(el).position,
+        z:getComputedStyle(el).zIndex}
+    }""")
+    assert pop['inBody'] and pop['position']=='fixed' and pop['top']>=8 and pop['bottom']<=pop['max']-3,pop
     page.locator('#ccwHue').evaluate("(el)=>{el.value='140';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwSV').click(position={'x':120,'y':35})
     page.locator('#ccwHex').fill('#C83264')
     page.locator('#ccwColorConfirm').click()
     expect(page.locator('#ccwColorPopover')).to_be_hidden()
+    # User's screenshot: bottom of the picker was clipped by page controls.
+    # On a short laptop window, confirm/cancel must remain reachable inside
+    # the viewport (the picker scrolls instead of flowing below the window).
+    page.set_viewport_size({'width':1024,'height':480})
+    page.locator('#ccwColorToggle').click()
+    expect(page.locator('#ccwColorPopover')).to_be_visible()
+    compact=page.locator('#ccwColorPopover').evaluate("""el=>{
+      const r=el.getBoundingClientRect(),styles=getComputedStyle(el);
+      return {top:r.top,bottom:r.bottom,height:innerHeight,
+        scrollable:styles.overflowY==='auto',
+        inBody:el.parentElement===document.body}
+    }""")
+    assert compact['inBody'] and compact['scrollable'] and compact['top']>=8 and compact['bottom']<=compact['height']-4,compact
+    page.locator('#ccwColorConfirm').scroll_into_view_if_needed()
+    expect(page.locator('#ccwColorConfirm')).to_be_visible()
+    page.screenshot(path=str(OUT/'preview-v2-color-picker-short-viewport.png'),full_page=False)
+    page.locator('#ccwColorCancel').click()
+    page.set_viewport_size({'width':1366,'height':768})
     assert page.evaluate('ClipCatchTrimUI.getDraft().color')=='#c83264'
     assert page.locator('#ccwRed').input_value()=='200'
     assert page.locator('#ccwGreen').input_value()=='50'
