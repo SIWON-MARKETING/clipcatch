@@ -10,12 +10,13 @@ ROOT=Path(__file__).resolve().parents[1]
 WEB=ROOT/'src'/'web'
 OUT=ROOT/'qa-output';OUT.mkdir(exist_ok=True)
 html=(WEB/'index.html').read_text(encoding='utf-8')
-extra=['premiere.js','quality.js','workspace-tabs.js','startup-update.js','lifecycle.js',
-       'inline-download-ui.js','segment-enhancement.js']
+extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
+       'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.13')
+html=html.replace('__APP_VERSION__','2.0.1-test.14')
 posted=[]
-state={'version':'2.0.1-test.13','channel':'preview','phase':'ready','jobs':[],
+update_requests={'check':0,'install':0}
+state={'version':'2.0.1-test.14','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -29,6 +30,13 @@ def serve(route):
     elif path=='/api/segment/preset':
         route.fulfill(json={'preset':'dotbogi-a-body','installed_font':True,
             'width':1080,'height':1350,'font_size':76})
+    elif path=='/api/check-app-update' and route.request.method=='POST':
+        update_requests['check']+=1
+        state['app_update']={'status':'available','latest':'2.0.1-test.15'}
+        route.fulfill(json={'ok':True,'started':True})
+    elif path=='/api/install-app-update' and route.request.method=='POST':
+        update_requests['install']+=1
+        route.fulfill(json={'ok':True})
     elif path=='/api/segment' and route.request.method=='POST':
         data=route.request.post_data_json
         posted.append(data)
@@ -63,6 +71,7 @@ with sync_playwright() as p:
     page.locator('#ccwEndMinute').fill('1')
     page.locator('#ccwEndSecond').fill('55')
     expect(page.locator('#ccwDuration')).to_contain_text('00:00:35')
+    assert update_requests['check']==0,'Preview must not check updates automatically on opening'
     assert page.locator('#ccwDetailOpen').count()==0,'Separate detailed-editor button must be removed'
     assert page.locator('#ccwDetailDialog').count()==0,'Separate modal must be removed'
     expect(page.locator('#ccwFontSize')).to_be_visible()
@@ -79,7 +88,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'preview-v2-six-fields-basic-1366.png'),full_page=False)
     assert dimensions['width']>=210,dimensions
     assert page.locator('#ccwFrame .ccw-preview-gradient').evaluate('(el)=>getComputedStyle(el).backgroundImage')=='none'
-    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='cover'
+    assert page.locator('#ccwVideo').evaluate('(el)=>getComputedStyle(el).objectFit')=='contain'
     # The Bridge body template dynamically pushes two lines higher than one line.
     geometry=page.evaluate("ClipCatchSegmentV2.geometry('첫 줄\\n둘째 줄')")
     assert geometry['bodyY']>=800 and geometry['photoY']<1100,geometry
@@ -93,6 +102,18 @@ with sync_playwright() as p:
     page.locator('#ccwCopy').fill('첫 줄\n둘째 줄\n셋째 줄')
     after=float(page.locator('#ccwPreviewText').evaluate('(el)=>parseFloat(el.style.top)'))
     assert after<before,(before,after)
+    placement=page.locator('#ccwPreviewText').evaluate("""el=>{
+      const outer=document.querySelector('#ccwFrame').getBoundingClientRect(),b=el.getBoundingClientRect();
+      return {bottomGap:outer.bottom-b.bottom,topGap:b.top-outer.top,
+        bottom:getComputedStyle(el).bottom,right:getComputedStyle(el).right}
+    }""")
+    assert placement['bottomGap']>=8 and placement['topGap']>0,placement
+    assert placement['bottom']=='auto' and placement['right']=='auto',placement
+    expect(page.locator('#ccwColorPopover')).to_be_hidden()
+    assert page.locator('.ccw-color-swatch').count()>=10
+    expect(page.locator('#ccwViewportDetails')).not_to_have_attribute('open', '')
+    page.locator('#ccwColorToggle').click()
+    expect(page.locator('#ccwColorPopover')).to_be_visible()
     page.locator('#ccwHex').fill('#C83264')
     assert page.evaluate('ClipCatchTrimUI.getDraft().color')=='#c83264'
     assert page.locator('#ccwRed').input_value()=='200'
@@ -102,10 +123,11 @@ with sync_playwright() as p:
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
     assert draft['size']==90 and draft['position']=='center' and draft['x']==50 and draft['y']==50 and draft['advanced'],draft
     assert page.locator('#ccwPreviewText').evaluate('(el)=>getComputedStyle(el).textAlign')=='center'
+    page.locator('#ccwViewportDetails').evaluate("(el)=>el.open=true")
     page.locator('#ccwViewX').evaluate("(el)=>{el.value='82';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     page.locator('#ccwViewY').evaluate("(el)=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));}")
     draft=page.evaluate('ClipCatchTrimUI.getDraft()')
-    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='cover',draft
+    assert draft['viewX']==82 and draft['viewY']==30 and draft['fit']=='contain',draft
     page.locator('#ccwTrimOnly').click()
     page.wait_for_function("() => document.querySelector('#ccwInlineStatus').textContent.includes('저장 완료')")
     assert len(posted)==1,posted
@@ -115,7 +137,7 @@ with sync_playwright() as p:
     assert len(posted)==2 and posted[1]['kind']=='carousel' and '첫 줄' in posted[1]['caption'],posted
     assert posted[1]['size']==90 and posted[1]['x']==50 and posted[1]['y']==50,posted
     assert posted[1]['position']=='center' and posted[1]['color']=='#c83264',posted
-    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='cover',posted
+    assert posted[1]['view_x']==82 and posted[1]['view_y']==30 and posted[1]['fit']=='contain',posted
     expect(page.locator('#ccwInlineStatus')).to_contain_text('3.7초')
     page.screenshot(path=str(OUT/'preview-v2-inline-editor-1366.png'),full_page=False)
     page.locator('#ccwResetStyle').click()
@@ -130,5 +152,9 @@ with sync_playwright() as p:
     # Existing full download button must still be available in original mode.
     page.locator('#ccwAll').click()
     expect(page.locator('#downloadBtn')).to_be_visible()
+    assert update_requests['check']==0,'Opening tabs or editing must not poll GitHub'
+    page.locator('#checkAppUpdate').click()
+    page.wait_for_function("()=>document.querySelector('#previewManualUpdateStatus').textContent.includes('설치 요청 완료')",timeout=10000)
+    assert update_requests['check']==1 and update_requests['install']==1,update_requests
     browser.close()
-print('PASS: six clocks, HEX/RGB sync, rising multiline text, center button, viewport payload, elapsed seconds and stable download')
+print('PASS: compact palette, safely framed multiline text, full-shot contain, manual one-click update and elapsed seconds')
