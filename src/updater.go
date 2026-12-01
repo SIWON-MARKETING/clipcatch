@@ -225,7 +225,7 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	if (a.state.AppUpdate.Status != "available" && a.state.AppUpdate.Status != "error") || !a.updateRequiredLocked() {
+	if (a.state.AppUpdate.Status != "available" && a.state.AppUpdate.Status != "error") || !(a.updateRequiredLocked() || (isPreviewBuild() && releaseCacheValid(a.latestRelease) && compareRuntimeVersions(a.latestRelease.Version,appVersion)>0)) {
 		a.mu.Unlock()
 		writeError(w, 409, "먼저 프로그램 업데이트를 확인해 주세요.")
 		return
