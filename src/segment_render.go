@@ -428,7 +428,7 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
         "-map","0:v:0","-map","0:a:0?","-t",fmt.Sprintf("%.3f",duration),
         "-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-r","30",
         "-c:a","aac","-profile:a","aac_low","-b:a","128k","-ar","48000","-ac","2",
-        "-movflags","+faststart","-shortest",temp}
+        "-movflags","+faststart","-shortest",temp)
     ctx,cancel:=context.WithTimeout(parent,2*time.Hour);defer cancel()
     cmd:=hiddenCommandContext(ctx,ff,args...)
     a.setJobProcess(id,cmd)
