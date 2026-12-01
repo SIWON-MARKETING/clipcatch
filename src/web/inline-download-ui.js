@@ -1,185 +1,191 @@
 (() => {
 'use strict';
-const $ = id => document.getElementById(id);
-const entry = document.querySelector('.main-card .entry');
-const info = entry?.querySelector('.info-line');
-const originalAction = entry?.querySelector('.action-row');
-const originalButton = $('downloadBtn');
-if (!entry || !info || !originalAction || !originalButton || $('ccwWorkflow')) return;
-const cssLink = document.createElement('link');
-cssLink.rel='stylesheet';cssLink.href='/inline-download-ui.css';
-document.head.append(cssLink);
-info.insertAdjacentHTML('afterend',"\n<section class=\"ccw-workflow\" id=\"ccwWorkflow\" aria-label=\"영상 구간 및 본문 제작\">\n  <div class=\"ccw-mode\">\n    <span class=\"ccw-mode-label\">다운로드 범위</span>\n    <div class=\"ccw-segment\" role=\"group\" aria-label=\"다운로드 범위 선택\">\n      <button id=\"ccwAll\" type=\"button\" aria-pressed=\"true\">전체 영상</button>\n      <button id=\"ccwPart\" type=\"button\" aria-pressed=\"false\">구간 지정</button>\n    </div>\n    <span class=\"ccw-summary\" id=\"ccwModeHint\">전체 영상은 기존 방식대로 다운로드해.</span>\n  </div>\n  <div id=\"ccwEdit\" class=\"ccw-edit\" hidden>\n    <div class=\"ccw-quickgrid\">\n      <div class=\"ccw-controls\">\n        <div class=\"ccw-rowtitle\">사용할 영상 구간 <small>시 : 분 : 초</small></div>\n        <div class=\"ccw-times\">\n          <label for=\"ccwStart\"><span>시작</span><input id=\"ccwStart\" type=\"text\" inputmode=\"numeric\" value=\"00:00:00\" maxlength=\"9\" spellcheck=\"false\" aria-label=\"구간 시작 시간 시 분 초\"></label>\n          <span class=\"ccw-tilde\" aria-hidden=\"true\">~</span>\n          <label for=\"ccwEnd\"><span>종료</span><input id=\"ccwEnd\" type=\"text\" inputmode=\"numeric\" value=\"00:00:30\" maxlength=\"9\" spellcheck=\"false\" aria-label=\"구간 종료 시간 시 분 초\"></label>\n        </div>\n        <div class=\"ccw-duration\" id=\"ccwDurationRow\"><span id=\"ccwTimeHint\">원본 길이는 실제 다운로드 기능 연결 후 확인돼.</span><strong id=\"ccwDuration\">선택 30초</strong></div>\n        <div class=\"ccw-config-row\">\n          <button id=\"ccwBodyToggle\" type=\"button\" class=\"ccw-subbtn ccw-green\" aria-expanded=\"false\">+ 본문 넣기</button>\n          <button id=\"ccwDetailOpen\" type=\"button\" class=\"ccw-subbtn\">세부 편집 <span aria-hidden=\"true\">↗</span></button>\n          <span class=\"ccw-small\">본문 기본형 · POP 76px</span>\n        </div>\n        <div class=\"ccw-copy-section\" id=\"ccwCopySection\" hidden>\n          <label for=\"ccwCopy\">본문 문구 <span id=\"ccwCopyStyle\">기본 크기·위치 자동 적용</span></label>\n          <textarea id=\"ccwCopy\" maxlength=\"220\" placeholder=\"영상에 들어갈 본문만 입력해줘.\" rows=\"3\"></textarea>\n        </div>\n      </div>\n      <div class=\"ccw-preview-area\">\n        <div class=\"ccw-preview-header\"><span>캐러셀 영상 미리보기</span><span>4:5</span></div>\n        <div class=\"ccw-preview-frame\" id=\"ccwFrame\">\n          <div id=\"ccwPreviewEmpty\" class=\"ccw-preview-placeholder\">링크 영상 미리보기<br>엔진 연결 예정</div>\n          <video id=\"ccwVideo\" muted playsinline preload=\"metadata\" hidden></video>\n          <div class=\"ccw-preview-gradient\"></div>\n          <div id=\"ccwPreviewText\" class=\"ccw-preview-text\" hidden></div>\n        </div>\n        <button type=\"button\" class=\"ccw-subbtn\" id=\"ccwChooseLocal\" style=\"font-size:10px;padding:6px 10px\">로컬 영상으로 미리보기</button>\n        <input id=\"ccwLocalFile\" type=\"file\" accept=\"video/*,.mp4,.mov,.webm,.mkv\" hidden>\n        <span class=\"ccw-preview-note\">미리보기 참고 화면 · 출력 미연결</span>\n      </div>\n    </div>\n    <p class=\"ccw-edit-notice\">UI 우선 구현 · 구간 다운로드·MP4 출력은 아직 연결되지 않았어. 기존 전체 영상 다운로드는 그대로 사용할 수 있어.</p>\n    <p id=\"ccwInlineStatus\" class=\"ccw-status\" role=\"status\" aria-live=\"polite\" hidden></p>\n  </div>\n</section>\n");
-originalAction.insertAdjacentHTML('afterend',"\n<div class=\"ccw-trim-actions\" id=\"ccwTrimActions\" hidden>\n  <button id=\"ccwTrimOnly\" class=\"ccw-download\" type=\"button\">이 구간만 다운로드</button>\n  <button id=\"ccwCreateCarousel\" class=\"ccw-carousel\" type=\"button\">영상 캐러셀 MP4 만들기</button>\n  <small>UI 시제품 · 파일 저장 기능 미연결</small>\n</div>");
-document.body.insertAdjacentHTML('beforeend',"\n<dialog id=\"ccwDetailDialog\" aria-labelledby=\"ccwDetailTitle\">\n  <div class=\"ccw-detail-head\">\n    <h2 id=\"ccwDetailTitle\">세부 편집 <span style=\"font-size:12px;font-weight:500;color:#b0bfcd\">/ 선택한 구간 · 영상 캐러셀</span></h2>\n    <button id=\"ccwDetailClose\" type=\"button\" aria-label=\"세부 편집 닫기\">×</button>\n  </div>\n  <div class=\"ccw-detail-grid\">\n    <div class=\"ccw-detail-stage\">\n      <div class=\"ccw-detail-preview\" id=\"ccwDetailPreview\">\n        <div class=\"ccw-preview-placeholder\" id=\"ccwDetailEmpty\">선택한 로컬 영상만<br>임시로 미리볼 수 있어</div>\n        <video id=\"ccwDetailVideo\" muted playsinline preload=\"metadata\" hidden></video>\n        <div class=\"ccw-preview-gradient\"></div>\n        <div class=\"ccw-detail-overlay\" id=\"ccwDetailOverlay\" tabindex=\"0\" aria-label=\"문구 위치 드래그\">영상에 들어갈 문구</div>\n      </div>\n    </div>\n    <div class=\"ccw-detail-controls\">\n      <div><label for=\"ccwDetailCopy\">본문 문구 <span class=\"ccw-small\">기본형과 내용 공유</span></label>\n        <textarea id=\"ccwDetailCopy\" maxlength=\"220\" rows=\"3\" placeholder=\"본문을 입력해줘\"></textarea>\n      </div>\n      <div>\n        <label for=\"ccwFontSize\">글씨 크기 <output id=\"ccwSizeLabel\" for=\"ccwFontSize\">76px</output></label>\n        <input id=\"ccwFontSize\" type=\"range\" min=\"40\" max=\"110\" step=\"1\" value=\"76\">\n      </div>\n      <div class=\"ccw-half\">\n        <label for=\"ccwColor\">글씨 색상 <input id=\"ccwColor\" type=\"color\" value=\"#ffffff\"></label>\n        <label for=\"ccwFit\">영상 맞춤 <select id=\"ccwFit\" style=\"background:#20303a;color:#fff;padding:8px;border-radius:8px;border:1px solid #455562\"><option value=\"contain\">전체 보기</option><option value=\"cover\">꽉 채우기</option></select></label>\n      </div>\n      <div><label for=\"ccwY\">글씨 위치 <span class=\"ccw-small\">왼쪽에서 직접 드래그 가능</span></label>\n        <input id=\"ccwY\" type=\"range\" min=\"15\" max=\"87\" value=\"72\"></div>\n      <div class=\"ccw-small\">기본형은 돋보기 POP 76px, 가운데 정렬·흰색 기준이야. 세부 편집을 적용한 경우에만 크기·색·위치 설정을 사용해.</div>\n    </div>\n  </div>\n  <div class=\"ccw-detail-footer\">\n    <span class=\"ccw-small\">1080 × 1350 · H.264/AAC MP4 예정 · 실제 출력 미연결</span>\n    <button class=\"ccw-secondary\" id=\"ccwResetStyle\" type=\"button\">기본형으로 되돌리기</button>\n    <button id=\"ccwApplyStyle\" type=\"button\">설정 적용</button>\n  </div>\n</dialog>\n");
-const state={mode:'full',body:'',advanced:false,size:76,color:'#ffffff',x:50,y:72,fit:'contain',previewUrl:null,videoDuration:null};
-const trimActions=$('ccwTrimActions'),dialog=$('ccwDetailDialog');
-const draft={size:76,color:'#ffffff',x:50,y:72,fit:'contain'};
+const $=id=>document.getElementById(id);
+const entry=document.querySelector('.main-card .entry');
+const info=entry?.querySelector('.info-line');
+const originalAction=entry?.querySelector('.action-row');
+const originalButton=$('downloadBtn');
+if(!entry||!info||!originalAction||!originalButton||$('ccwWorkflow'))return;
+const css=document.createElement('link');css.rel='stylesheet';css.href='/inline-download-ui.css';document.head.append(css);
+info.insertAdjacentHTML('afterend',"\n<section class=\"ccw-workflow\" id=\"ccwWorkflow\" aria-label=\"영상 구간 및 캐러셀 편집\">\n  <div class=\"ccw-mode\">\n    <span class=\"ccw-mode-label\">다운로드 범위</span>\n    <div class=\"ccw-segment\" role=\"group\" aria-label=\"다운로드 범위 선택\">\n      <button id=\"ccwAll\" type=\"button\" aria-pressed=\"true\">전체 영상</button>\n      <button id=\"ccwPart\" type=\"button\" aria-pressed=\"false\">구간 지정</button>\n    </div>\n    <span class=\"ccw-summary\" id=\"ccwModeHint\">전체 영상은 기존 방식대로 다운로드해.</span>\n  </div>\n  <div id=\"ccwEdit\" class=\"ccw-edit\" hidden>\n    <div class=\"ccw-quickgrid\">\n      <div class=\"ccw-controls\">\n        <div class=\"ccw-rowtitle\">사용할 영상 구간 <small>시 : 분 : 초</small></div>\n        <div class=\"ccw-times\">\n          <label for=\"ccwStart\"><span>시작</span><input id=\"ccwStart\" type=\"text\" value=\"00:00:00\" maxlength=\"9\" aria-label=\"시작 시간\"></label>\n          <span class=\"ccw-tilde\">~</span>\n          <label for=\"ccwEnd\"><span>종료</span><input id=\"ccwEnd\" type=\"text\" value=\"00:00:30\" maxlength=\"9\" aria-label=\"종료 시간\"></label>\n        </div>\n        <div class=\"ccw-duration\" id=\"ccwDurationRow\"><span id=\"ccwTimeHint\">시작과 종료 시간을 설정해 줘.</span><strong id=\"ccwDuration\">선택 00:00:30</strong></div>\n        <div class=\"ccw-copy-section\" id=\"ccwCopySection\">\n          <label for=\"ccwCopy\">본문 문구 <span id=\"ccwCopyStyle\">가운데 정렬 · POP 기본형</span></label>\n          <textarea id=\"ccwCopy\" maxlength=\"220\" placeholder=\"본문을 입력해줘\" rows=\"3\"></textarea>\n        </div>\n        <div class=\"ccw-style-panel\" id=\"ccwStylePanel\">\n          <div class=\"ccw-rowtitle\">본문 스타일 <small>미리보기에서 문구를 드래그해 이동 가능</small></div>\n          <div class=\"ccw-setting-grid\">\n            <label for=\"ccwFontSize\">글씨 크기(px)\n              <input id=\"ccwFontSize\" type=\"number\" min=\"40\" max=\"110\" step=\"1\" value=\"76\" inputmode=\"numeric\">\n            </label>\n            <label for=\"ccwColor\">글씨 색상\n              <input id=\"ccwColor\" type=\"color\" value=\"#ffffff\">\n            </label>\n            <label for=\"ccwX\">글씨 가로 위치(%)\n              <input id=\"ccwX\" type=\"number\" min=\"10\" max=\"90\" step=\"1\" value=\"50\" inputmode=\"numeric\">\n            </label>\n            <label for=\"ccwY\">글씨 세로 위치(%)\n              <input id=\"ccwY\" type=\"number\" min=\"15\" max=\"90\" step=\"1\" value=\"72\" inputmode=\"numeric\">\n            </label>\n          </div>\n          <div class=\"ccw-style-foot\"><span>문구는 항상 가운데 정렬되고, 중앙에 놓으면 자동으로 맞춰져.</span>\n            <button class=\"ccw-subbtn\" id=\"ccwResetStyle\" type=\"button\">본문 기본형 복원</button>\n          </div>\n        </div>\n      </div>\n      <div class=\"ccw-preview-area\">\n        <div class=\"ccw-preview-header\"><span>영상 캐러셀 미리보기</span><span>1080 × 1350</span></div>\n        <div class=\"ccw-preview-frame\" id=\"ccwFrame\">\n          <div class=\"ccw-video-region\" id=\"ccwVideoRegion\" aria-label=\"영상 뷰포인트 드래그 이동\">\n            <div id=\"ccwPreviewEmpty\" class=\"ccw-preview-placeholder\">영상 위치 조절<br>뷰포인트를 움직여줘</div>\n            <video id=\"ccwVideo\" muted playsinline preload=\"metadata\" hidden></video>\n          </div>\n          <div class=\"ccw-preview-gradient\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-vertical\" id=\"ccwCenterX\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-horizontal\" id=\"ccwCenterY\" aria-hidden=\"true\"></div>\n          <div id=\"ccwPreviewText\" class=\"ccw-preview-text\" aria-label=\"본문 위치를 드래그해 조절\" tabindex=\"0\" hidden></div>\n        </div>\n        <fieldset class=\"ccw-viewport-settings\">\n          <legend>영상 뷰포인트</legend>\n          <label for=\"ccwViewX\">좌우 <input id=\"ccwViewX\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewXLabel\">가운데</output></label>\n          <label for=\"ccwViewY\">상하 <input id=\"ccwViewY\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewYLabel\">가운데</output></label>\n          <button id=\"ccwResetView\" class=\"ccw-subbtn\" type=\"button\">뷰포인트 가운데로</button>\n        </fieldset>\n        <span class=\"ccw-preview-note\">영상은 꽉 차게 배치돼. 비율이 다르면 일부가 잘리므로 뷰포인트로 조절해.</span>\n      </div>\n    </div>\n    <p class=\"ccw-edit-notice\">본문 위치·크기·색상을 이 화면에서 바로 조절할 수 있어.</p>\n    <p id=\"ccwInlineStatus\" class=\"ccw-status\" role=\"status\" aria-live=\"polite\" hidden></p>\n  </div>\n</section>");
+originalAction.insertAdjacentHTML('afterend',"\n<div class=\"ccw-trim-actions\" id=\"ccwTrimActions\" hidden>\n  <button id=\"ccwTrimOnly\" class=\"ccw-download\" type=\"button\">이 구간만 다운로드</button>\n  <button id=\"ccwCreateCarousel\" class=\"ccw-carousel\" type=\"button\">영상 캐러셀 MP4 만들기</button>\n  <small>저장 상태는 아래 작업 목록에서 확인할 수 있어.</small>\n</div>");
+const state={mode:'full',body:'',advanced:false,size:76,color:'#ffffff',x:50,y:72,viewX:50,viewY:50,videoDuration:null,previewURL:null};
+const originalModeAction=originalAction,trimActions=$('ccwTrimActions');
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const frame=$('ccwFrame'),label=$('ccwPreviewText');
+const displayFont='ONE Mobile POP, ONE Mobile POP OTF, Malgun Gothic, sans-serif';
 function timeParse(s){
-  if(!/^\d{1,3}:\d{2}:\d{2}$/.test(s))return null;
-  const [h,m,sec]=s.split(':').map(Number);
-  if(m>59||sec>59)return null;
-  return h*3600+m*60+sec;
+ if(!/^\d{1,3}:\d{2}:\d{2}$/.test(s))return null;
+ const [h,m,sec]=s.split(':').map(Number);
+ return m<=59&&sec<=59?h*3600+m*60+sec:null;
 }
-function timeFormat(t) { t=Math.max(0,Math.floor(t));return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':'); }
+function timeFormat(t){t=Math.max(0,Math.floor(t));return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');}
 function range(){
-  const start=timeParse($('ccwStart').value.trim()),end=timeParse($('ccwEnd').value.trim());
-  const valid=start!==null&&end!==null&&end>start&&(state.videoDuration===null||end<=state.videoDuration+1);
-  return {start,end,valid};
-}
-function setStatus(message,error=false){
-  const box=$('ccwInlineStatus');box.hidden=false;box.textContent=message;box.dataset.error=error?'true':'false';
+ const start=timeParse($('ccwStart').value.trim()),end=timeParse($('ccwEnd').value.trim());
+ return {start,end,valid:start!==null&&end!==null&&end>start&&end-start<=3600&&(state.videoDuration===null||end<=state.videoDuration+1)};
 }
 function refreshRange(){
-  const r=range();
-  $('ccwStart').setAttribute('aria-invalid',r.start===null?'true':'false');
-  $('ccwEnd').setAttribute('aria-invalid',r.end===null||r.start!==null&&r.end<=r.start?'true':'false');
-  $('ccwDurationRow').dataset.error=r.valid?'false':'true';
-  $('ccwDuration').textContent=r.valid?'선택 '+timeFormat(r.end-r.start):'시간을 확인해줘';
-  $('ccwTimeHint').textContent=state.videoDuration===null?'원본 길이는 영상 연결 후 확인돼.':'미리보기 파일 '+timeFormat(state.videoDuration);
+ const r=range();
+ $('ccwStart').setAttribute('aria-invalid',String(r.start===null));
+ $('ccwEnd').setAttribute('aria-invalid',String(r.end===null||r.start!==null&&r.end<=r.start));
+ $('ccwDurationRow').dataset.error=String(!r.valid);
+ $('ccwDuration').textContent=r.valid?'선택 '+timeFormat(r.end-r.start):'시간을 확인해줘';
+}
+function setStatus(message,error=false){
+ const box=$('ccwInlineStatus');box.hidden=false;box.textContent=message;box.dataset.error=String(error);
+}
+function approxWidth(line,size){
+ return Array.from(line).reduce((n,ch)=>n+(ch===' '?0.34:ch.codePointAt(0)<128?0.55:1)*size,0);
+}
+// Mirror the FFmpeg caption panel's sizing logic so the on-page preview matches.
+function geometry(body){
+ const lines=String(body||' ').replace(/\r/g,'').split('\n');
+ let size=state.advanced?state.size:76;
+ if(!state.advanced)while(size>40&&lines.some(l=>approxWidth(l,size)>1008))size-=2;
+ const lineHeight=Math.round(size*1.2);
+ const textHeight=Math.ceil(lines.length*size*1.2);
+ const photoY=1350-(18+textHeight+58);
+ return {size,photoY,bodyY:photoY+18,textHeight,lineHeight};
 }
 function updatePreview(){
-  const txt=state.body.trim(),style=state.advanced?state:{size:76,color:'#ffffff',x:50,y:72,fit:'contain'};
-  const inline=$('ccwPreviewText'),detail=$('ccwDetailOverlay');
-  inline.hidden=!txt;
-  inline.textContent=txt;
-  detail.textContent=txt||'영상에 들어갈 문구';
-  const scale=239/1080;
-  detail.style.fontSize=(draft.size*scale).toFixed(2)+'px';
-  detail.style.color=draft.color;
-  detail.style.left=draft.x+'%';
-  detail.style.top=draft.y+'%';
-  inline.style.color=style.color;
-  inline.style.fontSize=(style.size*250/1080).toFixed(2)+'px';
-  inline.style.left=(style.x-45)+'%';
-  inline.style.right=(100-style.x-45)+'%';
-  inline.style.bottom=state.advanced?(100-style.y-8)+'%':'7%';
-  inline.style.textAlign='center';
-  $('ccwCopyStyle').textContent=state.advanced?'세부 편집 스타일 적용':'기본 크기·위치 자동 적용';
-  $('ccwVideo').style.objectFit='contain';
-  $('ccwDetailVideo').style.objectFit='contain';
+ const txt=state.body.trim(),g=geometry(txt);
+ label.hidden=!txt;label.textContent=txt;
+ const width=frame.getBoundingClientRect().width||250;
+ $('ccwVideoRegion').style.height=(100*g.photoY/1350)+'%';
+ const mask=frame.querySelector('.ccw-preview-gradient');
+ if(mask){mask.style.top=(100*g.photoY/1350)+'%';mask.style.height='auto';mask.style.bottom='0';mask.style.background='#0e0e10';}
+ label.style.fontFamily=displayFont;
+ label.style.fontSize=(g.size*width/1080).toFixed(2)+'px';
+ label.style.color=state.advanced?state.color:'#ffffff';
+ label.style.textAlign='center';label.style.whiteSpace='pre-wrap';
+ label.style.lineHeight='1.2';label.style.width=(1008/1080*100)+'%';
+ label.style.left=(state.advanced?state.x:50)+'%';
+ label.style.top=(state.advanced?state.y:(g.bodyY+g.textHeight/2)/1350*100)+'%';
+ label.style.transform='translate(-50%,-50%)';
+ const v=$('ccwVideo');v.style.objectFit='cover';
+ v.style.objectPosition=state.viewX+'% '+state.viewY+'%';
+ $('ccwViewXLabel').textContent=state.viewX===50?'가운데':state.viewX+'%';
+ $('ccwViewYLabel').textContent=state.viewY===50?'가운데':state.viewY+'%';
+ $('ccwCopyStyle').textContent=state.advanced?'가운데 정렬 · 직접 편집 적용':'가운데 정렬 · POP 기본형';
 }
 function modeChange(next){
-  state.mode=next;
-  const part=next==='trim';
-  $('ccwAll').setAttribute('aria-pressed',part?'false':'true');
-  $('ccwPart').setAttribute('aria-pressed',part?'true':'false');
-  $('ccwEdit').hidden=!part;
-  originalAction.hidden=part;trimActions.hidden=!part;
-  $('ccwModeHint').textContent=part?'구간 선택 후 본문을 넣거나 세부 편집으로 이동할 수 있어.':'전체 영상은 기존 방식대로 다운로드해.';
-  if(part)refreshRange();
+ state.mode=next;const part=next==='trim';
+ $('ccwAll').setAttribute('aria-pressed',String(!part));
+ $('ccwPart').setAttribute('aria-pressed',String(part));
+ $('ccwEdit').hidden=!part;originalModeAction.hidden=part;trimActions.hidden=!part;
+ $('ccwModeHint').textContent=part?'구간을 지정하고 본문·뷰포인트를 이 화면에서 편집해.':'전체 영상은 기존 방식대로 다운로드해.';
+ if(part)refreshRange();
 }
-function bodyChange(s){
-  state.body=String(s).slice(0,220);
-  $('ccwCopy').value=state.body;
-  $('ccwDetailCopy').value=state.body;
-  updatePreview();
+function emitChanged(){
+ state.advanced=true;
+ updatePreview();
 }
 $('ccwAll').addEventListener('click',()=>modeChange('full'));
 $('ccwPart').addEventListener('click',()=>modeChange('trim'));
-$('ccwStart').addEventListener('input',refreshRange);
-$('ccwEnd').addEventListener('input',refreshRange);
-$('ccwStart').addEventListener('blur',()=>{
- const t=timeParse($('ccwStart').value.trim());if(t!==null)$('ccwStart').value=timeFormat(t);
+for(const id of ['ccwStart','ccwEnd']){
+ $(id).addEventListener('input',refreshRange);
+ $(id).addEventListener('blur',()=>{const t=timeParse($(id).value.trim());if(t!==null)$(id).value=timeFormat(t);refreshRange();});
+}
+$('ccwCopy').addEventListener('input',e=>{state.body=String(e.target.value).slice(0,220);updatePreview();});
+$('ccwFontSize').addEventListener('input',()=>{
+ const n=Number($('ccwFontSize').value);
+ if(!Number.isFinite(n)||n<40||n>110)return;
+ state.size=Math.round(n);emitChanged();
 });
-$('ccwEnd').addEventListener('blur',()=>{
- const t=timeParse($('ccwEnd').value.trim());if(t!==null)$('ccwEnd').value=timeFormat(t);
+$('ccwColor').addEventListener('input',()=>{
+ state.color=$('ccwColor').value;emitChanged();
 });
-$('ccwBodyToggle').addEventListener('click',()=>{
- const section=$('ccwCopySection'),show=section.hidden;
- section.hidden=!show;
- $('ccwBodyToggle').setAttribute('aria-expanded',String(show));
- $('ccwBodyToggle').textContent=show?'본문 입력 닫기':'+ 본문 넣기';
- if(show)$('ccwCopy').focus();
+function snapMid(n){return Math.abs(n-50)<=4?50:n;}
+function changeTextXY(x,y){
+ state.x=snapMid(clamp(Math.round(x),10,90));
+ state.y=snapMid(clamp(Math.round(y),15,90));
+ $('ccwX').value=String(state.x);$('ccwY').value=String(state.y);
+ emitChanged();
+}
+for(const id of ['ccwX','ccwY'])$(id).addEventListener('input',()=>{
+ const x=Number($('ccwX').value),y=Number($('ccwY').value);
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<10||x>90||y<15||y>90)return;
+ changeTextXY(x,y);
 });
-$('ccwCopy').addEventListener('input',e=>bodyChange(e.target.value));
-$('ccwDetailCopy').addEventListener('input',e=>bodyChange(e.target.value));
-function openDetail(){
- $('ccwDetailCopy').value=state.body;
- Object.assign(draft,{size:state.size,color:state.color,x:state.x,y:state.y,fit:state.fit});
- $('ccwFontSize').value=String(draft.size);
- $('ccwSizeLabel').textContent=state.size+'px';
- $('ccwColor').value=state.color;
- $('ccwY').value=String(state.y);
- $('ccwFit').value=state.fit;
+$('ccwResetStyle').addEventListener('click',()=>{
+ Object.assign(state,{advanced:false,size:76,color:'#ffffff',x:50,y:72});
+ $('ccwFontSize').value='76';$('ccwColor').value='#ffffff';$('ccwX').value='50';$('ccwY').value='72';
+ updatePreview();setStatus('본문 기본형으로 복원했어. 문구는 그대로 유지돼.');
+});
+let textDrag=null;
+label.addEventListener('pointerdown',e=>{
+ if(!state.body.trim())return;
+ const rect=frame.getBoundingClientRect();
+ if(!rect.width||!rect.height)return;
+ const g=geometry(state.body);
+ textDrag={startX:e.clientX,startY:e.clientY,x:state.advanced?state.x:50,y:state.advanced?state.y:(g.bodyY+g.textHeight/2)/1350*100};
+ if(label.setPointerCapture)label.setPointerCapture(e.pointerId);
+ e.preventDefault();
+});
+label.addEventListener('pointermove',e=>{
+ if(!textDrag)return;
+ const rect=frame.getBoundingClientRect();
+ changeTextXY(textDrag.x+(e.clientX-textDrag.startX)/rect.width*100,textDrag.y+(e.clientY-textDrag.startY)/rect.height*100);
+ $('ccwCenterX').classList.toggle('visible',state.x===50);
+ $('ccwCenterY').classList.toggle('visible',state.y===50);
+});
+function stopDrag(){textDrag=null;$('ccwCenterX').classList.remove('visible');$('ccwCenterY').classList.remove('visible');}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])label.addEventListener(type,stopDrag);
+label.addEventListener('keydown',e=>{
+ const step=e.shiftKey?10:1;
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();
+ changeTextXY(state.advanced?state.x:50+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),
+              state.advanced?state.y:72);
+ if(e.key==='ArrowLeft')changeTextXY(state.x-step,state.y);
+ if(e.key==='ArrowRight')changeTextXY(state.x+step,state.y);
+ if(e.key==='ArrowUp')changeTextXY(state.x,state.y-step);
+ if(e.key==='ArrowDown')changeTextXY(state.x,state.y+step);
+});
+function viewChange(x,y){
+ state.viewX=clamp(Math.round(x),0,100);state.viewY=clamp(Math.round(y),0,100);
+ $('ccwViewX').value=String(state.viewX);$('ccwViewY').value=String(state.viewY);
  updatePreview();
- dialog.showModal();
 }
-$('ccwDetailOpen').addEventListener('click',openDetail);
-$('ccwDetailClose').addEventListener('click',()=>dialog.close());
-function syncControls(){
- draft.size=Number($('ccwFontSize').value);
- draft.color=$('ccwColor').value;
- draft.y=Number($('ccwY').value);
- draft.fit='contain';
- $('ccwSizeLabel').textContent=draft.size+'px';
- updatePreview();
-}
-['ccwFontSize','ccwColor','ccwY','ccwFit'].forEach(id=>$(id).addEventListener('input',syncControls));
-let drag=null;
-$('ccwDetailOverlay').addEventListener('pointerdown',e=>{
-  const el=e.currentTarget;drag={x:e.clientX,y:e.clientY,left:draft.x,top:draft.y};el.setPointerCapture(e.pointerId);
+$('ccwViewX').addEventListener('input',()=>viewChange(Number($('ccwViewX').value),state.viewY));
+$('ccwViewY').addEventListener('input',()=>viewChange(state.viewX,Number($('ccwViewY').value)));
+$('ccwResetView').addEventListener('click',()=>viewChange(50,50));
+let videoDrag=null;
+const videoRegion=$('ccwVideoRegion');
+videoRegion.addEventListener('pointerdown',e=>{
+ const rect=videoRegion.getBoundingClientRect();
+ if(!rect.width||!rect.height)return;
+ videoDrag={sx:e.clientX,sy:e.clientY,x:state.viewX,y:state.viewY};
+ if(videoRegion.setPointerCapture)videoRegion.setPointerCapture(e.pointerId);
 });
-$('ccwDetailOverlay').addEventListener('pointermove',e=>{
-  if(!drag)return;
-  const rect=$('ccwDetailPreview').getBoundingClientRect();
-  draft.x=Math.max(10,Math.min(90,drag.left+(e.clientX-drag.x)/rect.width*100));
-  draft.y=Math.max(15,Math.min(87,drag.top+(e.clientY-drag.y)/rect.height*100));
-  $('ccwY').value=String(Math.round(draft.y));
-  updatePreview();
+videoRegion.addEventListener('pointermove',e=>{
+ if(!videoDrag)return;
+ const rect=videoRegion.getBoundingClientRect();
+ viewChange(videoDrag.x-(e.clientX-videoDrag.sx)/rect.width*100,
+            videoDrag.y-(e.clientY-videoDrag.sy)/rect.height*100);
 });
-['pointerup','pointercancel','lostpointercapture'].forEach(ev=>$('ccwDetailOverlay').addEventListener(ev,()=>{drag=null;}));
-function resetStyle(){
- state.advanced=false;state.size=76;state.color='#ffffff';state.x=50;state.y=72;state.fit='contain';
- Object.assign(draft,{size:76,color:'#ffffff',x:50,y:72,fit:'contain'});
- $('ccwFontSize').value='76';$('ccwColor').value='#ffffff';$('ccwY').value='72';$('ccwFit').value='contain';
- $('ccwSizeLabel').textContent='76px';
- updatePreview();
-}
-$('ccwResetStyle').addEventListener('click',()=>{resetStyle();dialog.close();setStatus('기본형을 적용했어. 본문은 그대로 유지돼.');});
-$('ccwApplyStyle').addEventListener('click',()=>{
- Object.assign(state,draft);
- state.advanced=true;updatePreview();dialog.close();
- $('ccwCopySection').hidden=false;
- $('ccwBodyToggle').setAttribute('aria-expanded','true');
- $('ccwBodyToggle').textContent='본문 입력 닫기';
- setStatus('세부 편집 설정을 반영했어. MP4 출력은 아직 연결되지 않았어.');
-});
-function uiOnly(which){
- const r=range();
- if(!r.valid){setStatus('시간을 HH:MM:SS 형식으로 입력하고 시작보다 종료를 늦게 지정해줘.',true);$('ccwStart').focus();return;}
- if(!$('urlInput').value.trim()&&!state.previewUrl){setStatus('영상 링크를 먼저 넣어줘.',true);$('urlInput').focus();return;}
- if(which==='carousel'&&!state.body.trim()){setStatus('영상 캐러셀을 만들려면 본문을 입력해줘.',true);if($('ccwCopySection').hidden)$('ccwBodyToggle').click();$('ccwCopy').focus();return;}
- setStatus('입력한 구간 '+timeFormat(r.start)+' ~ '+timeFormat(r.end)+' 확인 완료 · 지금은 UI 시제품이라 '+(which==='carousel'?'1080×1350 MP4 제작':'구간 다운로드')+'은 아직 실행되지 않아.');
-}
-$('ccwTrimOnly').addEventListener('click',()=>uiOnly('trim'));
-$('ccwCreateCarousel').addEventListener('click',()=>uiOnly('carousel'));
-$('ccwChooseLocal').addEventListener('click',()=>$('ccwLocalFile').click());
-$('ccwLocalFile').addEventListener('change',e=>{
- const file=e.target.files?.[0];
- if(!file)return;
- if(!/^video\//.test(file.type)&&!/\.(mp4|mov|mkv|webm)$/i.test(file.name)){
-  setStatus('동영상 파일을 선택해줘.',true);return;
+for(const t of ['pointerup','pointercancel','lostpointercapture'])videoRegion.addEventListener(t,()=>{videoDrag=null;});
+// Direct MP4 URLs can be previewed in the browser. Other platforms remain
+// handled by the local downloader, not unreliable cross-origin video embeds.
+function maybePreviewDirectVideo(){
+ const raw=$('urlInput').value.trim();
+ const urls=raw.match(/https?:\/\/[^\s]+/g)||[];
+ const video=$('ccwVideo');
+ if(urls.length!==1||!/^https:\/\//i.test(urls[0])||!/\.mp4(?:[?#]|$)/i.test(urls[0])){
+  if(video.src)video.removeAttribute('src');
+  video.hidden=true;$('ccwPreviewEmpty').hidden=false;state.videoDuration=null;refreshRange();return;
  }
- if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);
- state.previewUrl=URL.createObjectURL(file);
- $('ccwVideo').src=state.previewUrl;$('ccwVideo').hidden=false;
- $('ccwDetailVideo').src=state.previewUrl;$('ccwDetailVideo').hidden=false;
- $('ccwPreviewEmpty').hidden=true;$('ccwDetailEmpty').hidden=true;
- state.videoDuration=null;
- $('ccwVideo').onloadedmetadata=()=>{
-  state.videoDuration=Number.isFinite($('ccwVideo').duration)?$('ccwVideo').duration:null;
-  refreshRange();
- };
- $('ccwDetailVideo').onloadedmetadata=()=>{updatePreview();};
- setStatus('로컬 파일을 미리보기로 불러왔어. 실제 다운로드 기능과는 연결되지 않아.');
-});
-dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
-window.addEventListener('beforeunload',()=>{if(state.previewUrl)URL.revokeObjectURL(state.previewUrl);});
+ video.src=urls[0];video.hidden=false;$('ccwPreviewEmpty').hidden=true;
+ video.onloadedmetadata=()=>{state.videoDuration=Number.isFinite(video.duration)?video.duration:null;refreshRange();};
+ video.onerror=()=>{video.hidden=true;$('ccwPreviewEmpty').hidden=false;state.videoDuration=null;refreshRange();};
+}
+const urlInput=$('urlInput');if(urlInput)urlInput.addEventListener('change',maybePreviewDirectVideo);
 window.ClipCatchTrimUI={
- parseTime:timeParse,
- formatTime:timeFormat,
- getDraft:()=>({mode:state.mode,start:$('ccwStart').value,end:$('ccwEnd').value,body:state.body,advanced:state.advanced,size:state.size,color:state.color,x:state.x,y:state.y,fit:state.fit})
+ parseTime:timeParse,formatTime:timeFormat,range,getDraft:()=>({
+  mode:state.mode,start:$('ccwStart').value,end:$('ccwEnd').value,
+  body:state.body,advanced:state.advanced,size:state.size,color:state.color,
+  x:state.x,y:state.y,fit:'cover',viewX:state.viewX,viewY:state.viewY
+ }),geometry,refresh:updatePreview,setStatus
 };
-modeChange('full');bodyChange('');
+modeChange('full');refreshRange();updatePreview();
 })();
