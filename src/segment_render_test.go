@@ -156,3 +156,27 @@ func TestSegmentFFmpegLocalClipHasPlayableSound(t *testing.T) {
     if len(pcm)<100||!audible{t.Fatalf("AAC track contains no decoded waveform: %d bytes",len(pcm))}
     t.Logf("PASS: section output contains decodable non-silent AAC audio, %d bytes",len(pcm))
 }
+
+func TestPreviewCarouselFillsVideoViewportAndValidatesFocus(t *testing.T) {
+    left,right:=0.0,100.0
+    spec:=segmentSpec{Start:0,End:10,Kind:"carousel",Caption:"본문",ViewX:&left,ViewY:&right}
+    if err:=spec.validate();err!=nil {t.Fatal(err)}
+    x,y:=spec.viewpoint()
+    if x!=0||y!=100 {t.Fatalf("explicit edges must remain valid: %v,%v",x,y)}
+    filter:=carouselFillFilter(1010,x,y)
+    for _,must:=range []string{"scale=1080:1010:force_original_aspect_ratio=increase",
+        "crop=1080:1010:(iw-ow)*0.000000:(ih-oh)*1.000000",
+        "pad=1080:1350:0:0"} {
+        if !strings.Contains(filter,must) {t.Fatalf("video not full bleed / focus wrong: %s",filter)}
+    }
+    if strings.Contains(filter,"force_original_aspect_ratio=decrease"){t.Fatal("letterbox mode forbidden")}
+    spec.ViewX=nil;spec.ViewY=nil
+    x,y=spec.viewpoint()
+    if x!=50||y!=50{t.Fatal("legacy requests must default to centered crop")}
+    invalid:=101.0;spec.ViewX=&invalid
+    if err:=spec.validate();err==nil{t.Fatal("invalid focus point accepted")}
+    invalid=-1;spec.ViewX=&invalid
+    if err:=spec.validate();err==nil{t.Fatal("negative focus point accepted")}
+    invalid=50;spec.ViewX=&invalid
+    if err:=spec.validate();err!=nil{t.Fatal(err)}
+}
