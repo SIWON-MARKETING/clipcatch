@@ -222,6 +222,14 @@ func installedPopFont()(string,bool) {
         filepath.Join(os.Getenv("WINDIR"),"Fonts"),
         filepath.Join(os.Getenv("LOCALAPPDATA"),"Microsoft","Windows","Fonts"),
     }
+    // The Bridge uses the official ONE Mobile POP face. A random POP-named
+    // font can have a very different weight and is not a suitable match.
+    for _,root:=range roots{
+        for _,name:=range []string{"ONE Mobile POP OTF.otf","ONE Mobile POP TTF.ttf"}{
+            candidate:=filepath.Join(root,name)
+            if validLocalFont(candidate){return candidate,true}
+        }
+    }
     for _,root:=range roots{
         entries,e:=os.ReadDir(root);if e!=nil{continue}
         for _,entry:=range entries{
@@ -261,7 +269,7 @@ func segmentWrapWidth(line string,size int) float64 {
         default:used+=1
         }
     }
-    return used*float64(size)
+    return used*float64(size)*0.97 // Bridge C: letter-spacing -0.03em
 }
 func segmentBodyLayout(s *segmentSpec) (fontSize,numberTop,mainTop,photoEnd int,err error){
     if s==nil || s.Caption=="" {return 0,0,0,0,errors.New("caption missing")}
@@ -269,22 +277,24 @@ func segmentBodyLayout(s *segmentSpec) (fontSize,numberTop,mainTop,photoEnd int,
     lines:=strings.Split(s.Caption,"\n")
     if len(lines)>8 {return 0,0,0,0,errors.New("본문 줄 수는 최대 8줄까지 지원해")}
     if !s.Advanced {
-        // Equivalent to shrink-line in dotbogi-a, with fixed lower bound.
+        // Bridge video-overlay C: one size for all lines, max width 980px.
         for fontSize>40 {
             wide:=false
-            for _,line:=range lines {if segmentWrapWidth(line,fontSize)>1008 {wide=true}}
+            for _,line:=range lines {if segmentWrapWidth(line,fontSize)>980 {wide=true}}
             if !wide{break};fontSize-=2
         }
     }
-    for _,line:=range lines {if segmentWrapWidth(line,fontSize)>1008{
+    for _,line:=range lines {if segmentWrapWidth(line,fontSize)>980{
         return 0,0,0,0,errors.New("본문이 너무 길어. 줄을 나누거나 문구를 줄여 줘")
     }}
-    mainH:=int(math.Ceil(float64(len(lines))*float64(fontSize)*1.2))
-    total:=18+mainH+58
+    // Match reference Bridge style C rather than old photo+black-panel A.
+    // 1.1 line-height, 72px bottom padding, no standalone text panel.
+    mainH:=int(math.Ceil(float64(len(lines))*float64(fontSize)*1.1))
+    total:=mainH+72
     if total > 1350-90 {return 0,0,0,0,errors.New("본문이 카드에 들어가지 않아. 줄 수를 줄여 줘")}
     photoEnd=1350-total
     numberTop=0 // numbering removed in Preview test.10
-    mainTop=photoEnd+18
+    mainTop=photoEnd
     return
 }
 
@@ -469,7 +479,7 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     lines:=strings.Split(s.Caption,"\n")
     vx,vy:=s.viewpoint()
     base:=carouselFullFrameFilter(s.GaussianBlur,vx,vy)+",setsar=1,fps=30,format=yuv420p"
-    lineSpacing:=int(math.Round(float64(size)*1.2))
+    lineSpacing:=int(math.Round(float64(size)*1.1))
     textYAnchor:=carouselCaptionTop(s,textY,len(lines),lineSpacing)
     focusX:=50.0
     if s.Advanced && (s.Position=="custom"||s.Position=="") {focusX=s.X}
@@ -482,7 +492,7 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
         if err=os.WriteFile(filepath.Join(work,label),[]byte(line),0600);err!=nil{return "",err}
         base+=",drawtext=fontfile="+fontName+":textfile="+label+":expansion=none"+
             ":fontcolor=0x"+colorHex+":fontsize="+strconv.Itoa(size)+
-            ":borderw=3:bordercolor=black@0.85"+
+            ":borderw=7:bordercolor=0x111111"+
             ":x="+textX+":y="+strconv.Itoa(textYAnchor+i*lineSpacing)
     }
     base+="[outv]"
