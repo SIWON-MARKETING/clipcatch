@@ -13,10 +13,10 @@ html=(WEB/'index.html').read_text(encoding='utf-8')
 extra=['premiere.js','quality.js','workspace-tabs.js','lifecycle.js',
        'inline-download-ui.js','segment-enhancement.js','preview-manual-update.js']
 html=html.replace('</body>', ''.join('<script src="/'+x+'"></script>' for x in extra)+'</body>',1)
-html=html.replace('__APP_VERSION__','2.0.1-test.20')
+html=html.replace('__APP_VERSION__','2.0.1-test.21')
 posted=[]
 update_requests={'check':0,'install':0}
-state={'version':'2.0.1-test.20','channel':'preview','phase':'ready','jobs':[],
+state={'version':'2.0.1-test.21','channel':'preview','phase':'ready','jobs':[],
        'save_dir':'C:\\ClipCatch\\Downloads','output_mode':'original',
        'app_update':{'status':'current'},'update_next_check_at':4102444800000,'update_required':False,
        'engine':{'channel':'stable','message':'ready'}}
@@ -32,7 +32,7 @@ def serve(route):
             'width':1080,'height':1350,'font_size':76})
     elif path=='/api/check-app-update' and route.request.method=='POST':
         update_requests['check']+=1
-        state['app_update']={'status':'available','latest':'2.0.1-test.21'}
+        state['app_update']={'status':'available','latest':'2.0.1-test.22'}
         route.fulfill(json={'ok':True,'started':True})
     elif path=='/api/install-app-update' and route.request.method=='POST':
         update_requests['install']+=1
@@ -228,23 +228,53 @@ with sync_playwright() as p:
     assert update_requests['check']==0,'Opening tabs or editing must not poll GitHub'
     page.locator('#settingsPanel > summary').click()
     expect(page.locator('#checkAppUpdate')).to_be_visible()
-    # The new unobtrusive notice must not interrupt the edited caption.
+    # Already editing: unobtrusive notice, with BOTH options. Installing now
+    # must request explicit consent to discard unsaved changes.
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     page.locator('#checkAppUpdate').click()
     expect(page.locator('#previewUpdateNotice')).to_be_visible()
-    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.21')
-    expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 설치')).to_be_disabled()
+    expect(page.locator('#previewUpdateFullDialog')).not_to_have_attribute('open','')
+    expect(page.locator('#previewUpdateNotice')).to_contain_text('2.0.1-test.22')
+    expect(page.locator('#previewUpdateNotice button').filter(has_text='지금 업데이트')).to_be_enabled()
     assert update_requests['check']==1 and update_requests['install']==0,update_requests
     assert page.evaluate("ClipCatchPreviewUpdate.hasDraft()"),'Edited caption must count as unsaved work'
+    decisions=[]
+    def decline(dialog):
+        decisions.append(dialog.message)
+        dialog.dismiss()
+    page.on('dialog',decline)
+    page.locator('#previewUpdateNotice button').filter(has_text='지금 업데이트').click()
+    assert len(decisions)==1,'Updating with an unsaved draft must ask for confirmation'
+    assert update_requests['install']==0,'Declining must protect unsaved work'
     page.locator('#previewUpdateNotice button').filter(has_text='다음 실행 시 업데이트').click()
     expect(page.locator('#previewUpdateNotice')).to_be_hidden()
     assert update_requests['install']==0,'Deferring must never restart current work'
-    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.21'
-    # A clean next launch can install without interrupting the previous session.
+    assert page.evaluate("localStorage.getItem('clipcatch-preview-deferred-update')")=='2.0.1-test.22'
+
+    # Starting a clean workspace must use the blocking dialog from the stable flow.
+    # Simply choosing the section editor is NOT an unsaved draft.
+    clean=browser.new_page(viewport={'width':1280,'height':800})
+    clean_errors=[];clean.on('pageerror',lambda e:clean_errors.append(str(e)))
+    clean.route('http://127.0.0.1:18768/**',serve)
+    clean.goto('http://127.0.0.1:18768/')
+    clean.wait_for_function("()=>document.querySelector('#previewUpdateFullDialog').open")
+    expect(clean.locator('#previewUpdateInstall')).to_be_enabled()
+    expect(clean.locator('#previewUpdateNotice')).to_be_hidden()
+    assert clean.evaluate("()=>{document.querySelector('#ccwPart').click();return ClipCatchPreviewUpdate.hasDraft()}") is False
+    assert clean.evaluate("document.querySelector('#ccwPart').getAttribute('aria-pressed')")=='true'
+    clean.screenshot(path=str(OUT/'preview-v2-mandatory-update-before-work.png'),full_page=False)
+    clean.locator('#previewUpdateInstall').click()
+    clean.wait_for_timeout(600)
+    assert update_requests['install']==1,'Blocking dialog must allow an immediate install'
+    assert not clean_errors,clean_errors
+    clean.close()
+
+    # The 'next run' choice should automatically apply only after a fresh,
+    # clean launch, never during the interrupted editing session.
     page.reload()
     page.wait_for_function("()=>localStorage.getItem('clipcatch-preview-deferred-update')===null",timeout=8000)
-    assert update_requests['install']==1,'Deferred update must only apply on next clean launch'
+    assert update_requests['install']==2,'Deferred update must apply on next clean launch'
     assert update_requests['check']==1,'No periodic GitHub polling'
     assert not errors,errors
     browser.close()
-print('PASS: unchanged video editing and work-safe Preview update deferred to next launch')
+print('PASS: mandatory update before work, nonblocking edit notice, manual and deferred install')
