@@ -14,6 +14,8 @@ func segmentCopyVideoEligible(info editMedia, source string, full bool, hasAudio
     p, err := planEdit(info)
     if err != nil || !p.CopyVideo || p.Rotated || len(p.Audio) != 1 { return false }
     v := p.Video
+    frames, frameErr := strconv.ParseInt(v.FrameCount,10,64)
+    if frameErr != nil || frames <= 0 {return false}
     videos := 0
     for _, stream := range info.Streams {
         if stream.Type == "video" { videos++ }
@@ -40,6 +42,25 @@ func segmentCopyOutputMatches(before, after editMedia, path string, duration flo
     // path. Re-encode instead using the existing accurate conversion.
     return e == nil && isFinite(actual) && math.Abs(actual-duration) <= 0.12 &&
         a.Video.Width == b.Video.Width && a.Video.Height == b.Video.Height &&
+        a.Video.FrameCount == b.Video.FrameCount &&
         strings.EqualFold(audio.Codec, "aac") && audio.Profile == "LC" &&
         audio.SampleRate == "48000" && audio.Channels == 2
+}
+
+// Experimental candidates used only by the explicit benchmark, never by
+// routine download/render requests. Hardware presets are not presumed to
+// equal libx264's quality or speed without measurement on the actual PC.
+func segmentCarouselEncoderArgs(name string) []string {
+    switch name {
+    case "cpu":
+        return []string{"-c:v","libx264","-preset","veryfast","-crf","21","-pix_fmt","yuv420p"}
+    case "nvidia":
+        return []string{"-c:v","h264_nvenc","-preset","p4","-tune","hq","-rc","vbr","-cq","19","-b:v","0","-pix_fmt","yuv420p"}
+    case "intel":
+        return []string{"-c:v","h264_qsv","-preset","medium","-global_quality","20","-pix_fmt","nv12"}
+    case "amd":
+        return []string{"-c:v","h264_amf","-quality","balanced","-rc","cqp","-qp_i","18","-qp_p","20","-qp_b","22","-pix_fmt","nv12"}
+    default:
+        return nil
+    }
 }
