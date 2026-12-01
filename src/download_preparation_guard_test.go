@@ -55,3 +55,17 @@ func TestDownloadGuardStopsCleanlyWhenJobIsCancelled(t *testing.T){
     g.stop()
     if g.errorMessage()!="" {t.Fatal("Explicit cancellation mislabeled as metadata timeout")}
 }
+
+
+func TestDownloadGuardRecognizesFFmpegDestinationWithoutProgressTemplate(t *testing.T){
+    ctx,cancel:=context.WithCancel(context.Background())
+    defer cancel()
+    g:=newDownloadPreparationGuard(ctx,cancel,100*time.Millisecond,100*time.Millisecond)
+    g.observe("CLIP_TITLE_JSON|\\\"long clip\\\"")
+    g.observe("[download] Destination: local-clip.mp4")
+    time.Sleep(240*time.Millisecond)
+    if ctx.Err()!=nil||g.errorMessage()!="" {
+        t.Fatal("FFmpeg external download without progress template was wrongly killed")
+    }
+    g.stop()
+}
