@@ -60,205 +60,85 @@
   syncClock();
 
   const css=document.createElement('link');css.rel='stylesheet';css.href='/segment-enhancement.css';document.head.append(css);
-  const note=$('ccwModeHint');note.textContent='한 구간을 지정한 뒤 원본 저장하거나 영상 캐러셀을 만들 수 있어.';
-  const captionNote=$('ccwCopyStyle');if(captionNote)captionNote.textContent='돋보기 A 내지 기본형 자동 배치';
-  const statusHelp=$('ccwEdit').querySelector('.ccw-edit-notice');
-  if(statusHelp)statusHelp.textContent='시간을 선택하고 다운로드해줘. 영상 캐러셀은 ONE Mobile POP 글꼴이 PC에 설치돼 있어야 해.';
-  const renderStatus=$('ccwDetailDialog')?.querySelector('.ccw-detail-footer .ccw-small');
-  if(renderStatus)renderStatus.textContent='1080 × 1350 · H.264/AAC MP4 출력 연결됨 · 제작은 [영상 캐러셀 MP4 만들기]에서 실행';
-  const small=$('ccwTrimActions')?.querySelector('small');
-  if(small)small.textContent='저장 진행 상황은 아래 작업 목록에서 확인해.';
-  const previewInfo=$('ccwPreviewEmpty');
-  if(previewInfo)previewInfo.textContent='원본 링크 미리보기는 아직 지원되지 않아. 화면 배치 예시야.';
-  const detailInfo=$('ccwDetailEmpty');
-  if(detailInfo)detailInfo.textContent='화면 배치 예시';
-  // No extra local-preview or zoom button: keep the preview on this page.
-  const localButton=$('ccwChooseLocal');if(localButton)localButton.hidden=true;
-  const fitSelect=$('ccwFit');if(fitSelect){fitSelect.value='contain';fitSelect.disabled=true;fitSelect.closest('label').hidden=true;}
-
-  // Layout is based on the GitHub-owned dotbogi-a body template:
-  // 1080x1350; 1008 px body width; 76 px POP; lineHeight 1.2;
-  // 18px top, 58px bottom, no yellow numbering, solid caption background.
-  // This is a template-based Preview, not a claim of pixel-exact Figma Bridge parity.
-  function approxWidth(line,size){
-    return [...line].reduce((n,ch)=>{
-      const cp=ch.codePointAt(0);
-      return n+(ch===' '?0.34:cp<128?0.55:1)*size;
-    },0);
+  const hint=$('ccwModeHint');if(hint)hint.textContent='구간을 지정하고 본문과 영상 위치를 한 화면에서 조절해.';
+  const info=$('ccwPreviewEmpty');if(info)info.textContent='직접 MP4 링크면 미리보기 가능\n그 외 링크도 영상 위치는 출력에 반영돼';
+  const editNotice=$('ccwEdit').querySelector('.ccw-edit-notice');
+  if(editNotice)editNotice.textContent='영상은 비율을 유지한 채 영역을 꽉 채워. 잘리는 부분은 뷰포인트로 정해줘.';
+  const buttons={clip:$('ccwTrimOnly'),carousel:$('ccwCreateCarousel')};
+  // Replace only prototype trim buttons; retain the original full-download button.
+  for(const kind of Object.keys(buttons)){
+    const copy=buttons[kind].cloneNode(true);
+    buttons[kind].replaceWith(copy);buttons[kind]=copy;
   }
-  function bodyGeometry(text){
-    let size=76;const lines=text.replace(/\r/g,'').split('\n');
-    while(size>40 && lines.some(l=>approxWidth(l,size)>1008))size-=2;
-    const height=Math.ceil(Math.max(1,lines.length)*size*1.2);
-    const footer=18+height+58;
-    return {size,bodyY:1350-footer+18,photoY:1350-footer};
-  }
-  function bridgeStyle(){
-    const draft=window.ClipCatchTrimUI.getDraft();
-    const body=(draft.body||'').trim();
-    const layout=bodyGeometry(body||' ');
-    const basic=!draft.advanced;
-    // While the detailed editor is actively being adjusted, show its draft
-    // instead of overwriting the user's current slider preview with Basic style.
-    for(const [frame,label,frameWidth] of [
-      [$('ccwFrame'),$('ccwPreviewText'),Number($('ccwFrame').getBoundingClientRect().width)||250],
-      [$('ccwDetailPreview'),$('ccwDetailOverlay'),Number($('ccwDetailPreview').getBoundingClientRect().width)||239]
-    ]){
-      if(!frame||!label)continue;
-      const shade=frame.querySelector('.ccw-preview-gradient');
-      if(shade){
-        shade.style.top=(100*layout.photoY/1350)+'%';
-        shade.style.height='auto';shade.style.bottom='0';
-        shade.style.background='#0e0e10';
-      }
-      const placeholder=frame.querySelector('.ccw-preview-placeholder');
-      if(placeholder)placeholder.style.bottom=(100*(1350-layout.photoY)/1350)+'%';
-      const editingDetail=frame.id==='ccwDetailPreview' && $('ccwDetailDialog').open && editTouched;
-      if(editingDetail){
-        frame.classList.remove('ccw-bridge-basic');
-        for(const prop of ['top','bottom','font-size','line-height','color','left','right','width','transform'])label.style.removeProperty(prop);
-        continue;
-      }
-      frame.classList.toggle('ccw-bridge-basic',basic);
-      if(basic){
-        label.style.setProperty('top',(100*layout.bodyY/1350)+'%','important');
-        label.style.setProperty('bottom','auto','important');
-        label.style.setProperty('font-size',(layout.size*frameWidth/1080)+'px','important');
-        label.style.setProperty('line-height','1.2','important');
-        label.style.setProperty('color','#ffffff','important');
-        label.style.setProperty('left','50%','important');
-        label.style.setProperty('right','auto','important');
-        label.style.setProperty('width',(1008/1080*100)+'%','important');
-        label.style.setProperty('transform','translateX(-50%)','important');
-      }else{
-        const size=(draft.size||76)*frameWidth/1080;
-        label.style.setProperty('font-size',size+'px');
-        label.style.setProperty('line-height','1.2');
-        label.style.setProperty('color',draft.color||'#ffffff');
-        if(frame.id==='ccwDetailPreview'){
-          label.style.setProperty('top',(draft.y||72)+'%');
-          label.style.setProperty('bottom','auto');
-          label.style.setProperty('left',(draft.x||50)+'%');
-          label.style.setProperty('right','auto');
-          label.style.setProperty('width','90%');
-          label.style.setProperty('transform','translate(-50%,-50%)');
-        }else{
-          label.style.setProperty('top',(draft.y||72)+'%');
-          label.style.setProperty('bottom','auto');
-          label.style.setProperty('left',(draft.x||50)+'%');
-          label.style.setProperty('right','auto');
-          label.style.setProperty('width','90%');
-          label.style.setProperty('transform','translate(-50%,-50%)');
-        }
-      }
-    }
-    const captionLabel=$('ccwCopyStyle');
-    if(captionLabel)captionLabel.textContent=basic?'돋보기 A 내지 기본형 · 위치/크기 자동':'세부 편집값 적용';
-  }
-  function afterExisting(){queueMicrotask(bridgeStyle);}
-  const watched=['ccwCopy','ccwDetailCopy','ccwResetStyle','ccwApplyStyle','ccwDetailOpen',
-    'ccwFontSize','ccwColor','ccwY','ccwFit','ccwBodyToggle','ccwPart','ccwAll'];
-  for(const id of watched){
-    const el=$(id);if(!el)continue;
-    for(const type of ['input','click'])el.addEventListener(type,afterExisting);
-  }
-  // Basic form remains visually locked even inside the Advanced dialog,
-  // until the designer changes a control; then the draft advanced preview takes over.
-  let editTouched=false;
-  $('ccwDetailOpen').addEventListener('click',()=>{editTouched=false;afterExisting();});
-  for(const id of ['ccwFontSize','ccwColor','ccwY','ccwFit']){
-    $(id).addEventListener('input',()=>{editTouched=true;const el=$('ccwDetailOverlay');
-      for(const key of ['top','bottom','font-size','line-height','color','left','right','width','transform'])el.style.removeProperty(key);
-    });
-  }
-  function bridgeModalMode(){
-    if($('ccwDetailDialog').open&&editTouched)return;
-    bridgeStyle();
-  }
-  $('ccwDetailOpen').addEventListener('click',()=>queueMicrotask(bridgeModalMode));
-
-  // The previous UI-only buttons have placeholder handlers. Clone only
-  // the two action buttons to remove those callbacks, not the real full-download button.
-  function cleanButton(id){
-    const el=$(id),copy=el.cloneNode(true);
-    el.replaceWith(copy);
-    return copy;
-  }
-  const trimButton=cleanButton('ccwTrimOnly');
-  const carouselButton=cleanButton('ccwCreateCarousel');
-  let busy=false,currentJob='',poller=null;
+  let activeJob='',started=0,poller=null,working=false;
+  const now=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now();
+  const secondsText=(elapsed)=>(Math.round(elapsed*10)/10).toFixed(1)+'초';
   function feedback(message,error=false){
-    const el=$('ccwInlineStatus');el.hidden=false;el.textContent=message;el.dataset.error=String(error);
+    const box=$('ccwInlineStatus');if(!box)return;
+    box.hidden=false;box.textContent=message;box.dataset.error=String(error);
+  }
+  function finish(){
+    if(poller){clearInterval(poller);poller=null;}
+    activeJob='';working=false;
+    for(const el of Object.values(buttons))el.disabled=false;
   }
   async function submit(kind){
-    if(busy)return;
+    if(working)return;
     const r=syncClock();
-    if(!r.valid){feedback('시·분·초를 확인해줘. 종료 시간이 시작보다 늦어야 해.',true);return}
+    if(!r.valid){feedback('시작·종료 시간을 확인해줘. 한 번에 최대 60분까지 지정할 수 있어.',true);return;}
     const links=$('urlInput').value.match(/https?:\/\/[^\s]+/g)||[];
-    if(links.length!==1){feedback('영상 링크는 한 개만 입력해줘.',true);return}
+    if(links.length!==1){feedback('영상 링크는 한 개만 입력해줘.',true);return;}
     const st=window.ClipCatchTrimUI.getDraft();
-    if(kind==='carousel'&&!String(st.body).trim()){
-      feedback('영상 캐러셀에는 본문 문구가 필요해.',true);
-      if($('ccwCopySection').hidden)$('ccwBodyToggle').click();
-      $('ccwCopy').focus();return;
+    if(kind==='carousel'&&!String(st.body||'').trim()){
+      feedback('영상 캐러셀에는 본문 문구가 필요해.',true);$('ccwCopy').focus();return;
     }
     const payload={
       url:links[0],start_seconds:r.start,end_seconds:r.end,kind,
       caption:kind==='carousel'?st.body:'',
-      advanced:!!st.advanced,size:st.size,color:st.color,x:st.x,y:st.y,
-      fit:st.fit
+      advanced:!!st.advanced,size:st.size,color:st.color,
+      x:st.x,y:st.y,fit:'cover',view_x:st.viewX,view_y:st.viewY
     };
-    busy=true;trimButton.disabled=carouselButton.disabled=true;
-    feedback('구간 작업을 등록하는 중...');
+    working=true;started=now();for(const el of Object.values(buttons))el.disabled=true;
+    feedback(kind==='carousel'?'구간 다운로드 및 영상 캐러셀 작업 등록 중...':'선택 구간 다운로드 등록 중...');
     try{
-      const response=await fetch('/api/segment',{
-        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(payload)});
-      let data;try{data=await response.json()}catch{data={error:'서버 응답을 읽지 못했어'}}
-      if(!response.ok)throw Error(data.error||'작업 등록 실패: HTTP '+response.status);
-      currentJob=data.job_id;
-      feedback(kind==='clip'?'구간 다운로드가 시작됐어.':'구간 다운로드 후 영상 캐러셀을 제작할게.');
-      clearInterval(poller);
-      poller=setInterval(pollJob,1700);await pollJob();
-    }catch(e){
-      feedback(e.message||'다운로드 요청에 실패했어.',true);
-    }finally{
-      busy=false;trimButton.disabled=carouselButton.disabled=false;
-    }
+      const response=await fetch('/api/segment',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      let data;try{data=await response.json();}catch{data={error:'서버 응답을 읽지 못했어.'};}
+      if(!response.ok)throw Error(data.error||'구간 작업을 등록하지 못했어.');
+      activeJob=data.job_id;
+      feedback(kind==='carousel'?'영상 캐러셀을 만드는 중...':'선택 구간을 다운로드하는 중...');
+      poller=setInterval(pollJob,1200);await pollJob();
+    }catch(e){feedback(e.message||'다운로드 요청이 실패했어.',true);finish();}
   }
   async function pollJob(){
-    if(!currentJob)return;
+    if(!activeJob)return;
     try{
-      const resp=await fetch('/api/state',{credentials:'same-origin',cache:'no-store'});
-      if(!resp.ok)return;
-      const data=await resp.json();const job=(data.jobs||[]).find(j=>j.id===currentJob);
+      const response=await fetch('/api/state',{credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)return;
+      const data=await response.json(),job=(data.jobs||[]).find(j=>j.id===activeJob);
       if(!job)return;
       if(job.status==='done'){
-        feedback('저장 완료 · '+(job.file||'파일을 저장했어.')+' · 아래 [저장 폴더]에서 확인해줘.');
-        clearInterval(poller);poller=null;currentJob='';
+        const elapsed=Number(job.duration_seconds)>0?Number(job.duration_seconds):(now()-started)/1000;
+        feedback('저장 완료 ('+secondsText(elapsed)+') · '+(job.file||'파일을 저장했어.')+' · 아래 [저장 폴더]에서 확인해줘.');
+        finish();
       }else if(job.status==='error'||job.status==='cancelled'){
-        feedback((job.error_title||job.detail||'영상 작업이 실패했어.'),true);
-        clearInterval(poller);poller=null;currentJob='';
+        feedback(job.error_title||job.detail||'영상 작업에 실패했어.',true);finish();
       }else{
         feedback((job.detail||'영상 다운로드 중...')+
           (Number.isFinite(job.percent)?' '+Math.round(job.percent)+'%':''));
       }
-    }catch{}
+    }catch(e){ /* preserve job state and retry on the next poll */ }
   }
-  trimButton.addEventListener('click',()=>submit('clip'));
-  carouselButton.addEventListener('click',()=>submit('carousel'));
-  // Font presence is checked by Preview backend; do not silently replace the
-  // brand font in output with a different Windows font.
+  buttons.clip.addEventListener('click',()=>submit('clip'));
+  buttons.carousel.addEventListener('click',()=>submit('carousel'));
   fetch('/api/segment/preset',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{
-    const note=$('ccwPreviewNote')||document.querySelector('.ccw-preview-note');
+    const note=document.querySelector('.ccw-preview-note');
     if(note)note.textContent=d.installed_font
-      ?'돋보기 A 내지 배치 · 로컬 POP 사용'
-      :'ONE Mobile POP 글꼴 미설치 · 캐러셀 출력 전 설치 필요';
+      ?'화면을 꽉 채우는 영상·고정 검정 본문 · POP 글꼴 사용'
+      :'ONE Mobile POP 글꼴을 설치해야 캐러셀 MP4로 출력할 수 있어.';
   }).catch(()=>{});
   window.ClipCatchSegmentV2={
     clock:()=>({start:seconds('Start'),end:seconds('End')}),
-    geometry:bodyGeometry,
-    submit
+    geometry:text=>window.ClipCatchTrimUI.geometry(text),submit
   };
-  bridgeStyle();
+  window.ClipCatchTrimUI.refresh();
 })();
