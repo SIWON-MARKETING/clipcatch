@@ -12,7 +12,9 @@ import(
 // with one persisted one-hour cooldown. No polling ticker or fleet server.
 // Preview releases stay optional and never block normal download tasks.
 func TestPreviewChecksAtStartupAndActivityWithPersistedOneHourCooldown(t *testing.T){
-    old:=appChannel;appChannel="preview";defer func(){appChannel=old}()
+    old,oldVersion:=appChannel,appVersion
+    appChannel,appVersion="preview","2.0.1-test.17"
+    defer func(){appChannel,appVersion=old,oldVersion}()
     root:=filepath.Join(t.TempDir(),"preview-data")
     now:=time.Now().Truncate(time.Second)
     fixture,err:=parsePreviewRelease(previewReleaseFixture("2.0.1-test.99"))
