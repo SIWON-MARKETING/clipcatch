@@ -384,6 +384,18 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
     return publishQuality(parent,temp,a.saveDir,stem,".mp4")
 }
 
+// Caption top is measured from the card bottom by default. Changing font
+// size or HEX color must NOT pin the old 72% center: extra lines rise upward.
+func carouselCaptionTop(s *segmentSpec, defaultTop, lines, lineSpacing int)int{
+    y:=defaultTop
+    if s!=nil && s.Position=="center" {
+        y=675-int(math.Round(float64(lines*lineSpacing)/2))
+    }else if s!=nil && s.Advanced && s.Position!="auto" {
+        y=int(math.Round(s.Y*13.5))-int(math.Round(float64(lines*lineSpacing)/2))
+    }
+    return max(0,min(1350-lines*lineSpacing,y))
+}
+
 func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s *segmentSpec,duration float64,hasAudio bool)(string,error){
     if s==nil{return "",errors.New("no segment options")}
     font,ok:=installedPopFont();if !ok{return "",errors.New("POP font not installed")}
@@ -400,13 +412,7 @@ func (a *App) renderSegmentCarousel(parent context.Context,id,ff,source string,s
     vx,vy:=s.viewpoint()
     base:="[0:v]"+carouselFillFilter(photoY,vx,vy)+",setsar=1,fps=30,format=yuv420p"
     lineSpacing:=int(math.Round(float64(size)*1.2))
-    textYAnchor:=textY
-    if s.Position=="center" {
-        textYAnchor=675-int(math.Round(float64(len(lines)*lineSpacing)/2))
-    } else if s.Advanced && s.Position!="auto" {
-        textYAnchor=int(math.Round(s.Y*13.5))-int(math.Round(float64(len(lines)*lineSpacing)/2))
-    }
-    textYAnchor=max(0,min(1350-len(lines)*lineSpacing,textYAnchor))
+    textYAnchor:=carouselCaptionTop(s,textY,len(lines),lineSpacing)
     focusX:=50.0
     if s.Advanced && (s.Position=="custom"||s.Position=="") {focusX=s.X}
     textX:=fmt.Sprintf("(w*%.6f)-(text_w/2)",focusX/100)
