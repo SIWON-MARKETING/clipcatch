@@ -69,20 +69,45 @@ test('time validation and numeric font size update immediately',()=>{
  assert.equal(create('ccwPreviewText').style.textAlign,'center');
  assert.equal(create('ccwPreviewText').textContent,'첫 번째 줄\n둘째 줄');
 });
-test('dragging caption snaps at horizontal and vertical 50% midpoint',()=>{
+test('HEX and RGB are synchronized and text moves up with every extra line',()=>{
+ const {create,win}=fakeUI();
+ create('ccwCopy').value='첫 줄';create('ccwCopy').dispatch('input');
+ create('ccwFontSize').value='92';create('ccwFontSize').dispatch('input');
+ const topOne=parseFloat(create('ccwPreviewText').style.top);
+ assert.equal(win.ClipCatchTrimUI.getDraft().position,'auto');
+ create('ccwCopy').value='첫 줄\n둘째 줄\n셋째 줄';create('ccwCopy').dispatch('input');
+ const topThree=parseFloat(create('ccwPreviewText').style.top);
+ assert.ok(topThree<topOne,'Three lines must move caption UP even in edited font mode');
+ create('ccwHex').value='#12A4BC';create('ccwHex').dispatch('input');
+ assert.equal(win.ClipCatchTrimUI.getDraft().color,'#12a4bc');
+ assert.equal(create('ccwRed').value,'18');
+ assert.equal(create('ccwGreen').value,'164');
+ assert.equal(create('ccwBlue').value,'188');
+ create('ccwRed').value='255';create('ccwRed').dispatch('input');
+ assert.equal(win.ClipCatchTrimUI.getDraft().color,'#ffa4bc');
+ assert.equal(create('ccwHex').value,'#FFA4BC');
+ create('ccwHex').value='not-a-color';create('ccwHex').dispatch('input');
+ assert.equal(win.ClipCatchTrimUI.getDraft().color,'#ffa4bc','invalid HEX ignored');
+});
+test('draggable text snaps to midpoint; one-click full-card center then restore auto layout',()=>{
  const {create,win}=fakeUI();
  create('ccwCopy').value='본문';create('ccwCopy').dispatch('input');
  create('ccwPreviewText').dispatch('pointerdown',{clientX:125,clientY:156});
  create('ccwPreviewText').dispatch('pointermove',{clientX:132,clientY:156});
  assert.equal(win.ClipCatchTrimUI.getDraft().x,50);
+ assert.equal(win.ClipCatchTrimUI.getDraft().position,'custom');
  create('ccwPreviewText').dispatch('pointermove',{clientX:150,clientY:150});
  assert.equal(win.ClipCatchTrimUI.getDraft().x,60);
  create('ccwPreviewText').dispatch('pointerup');
- create('ccwY').value='49';create('ccwY').dispatch('input');
- assert.equal(win.ClipCatchTrimUI.getDraft().y,50);
+ create('ccwCenterText').click();
+ let state=win.ClipCatchTrimUI.getDraft();
+ assert.equal(state.position,'center');
+ assert.equal(state.x,50);assert.equal(state.y,50);
+ assert.equal(state.advanced,true);
  create('ccwResetStyle').click();
- assert.equal(win.ClipCatchTrimUI.getDraft().advanced,false);
- assert.equal(win.ClipCatchTrimUI.getDraft().body,'본문');
+ state=win.ClipCatchTrimUI.getDraft();
+ assert.equal(state.advanced,false);assert.equal(state.position,'auto');
+ assert.equal(state.body,'본문');
 });
 test('preview viewpoint changes independently of caption position, output always cover',()=>{
  const {create,win}=fakeUI();
