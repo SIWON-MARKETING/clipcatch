@@ -26,6 +26,10 @@ type DiagnosticState struct {
 func classifyDownloadError(raw, host string) (string, string, string) {
 	s := strings.ToLower(raw)
 	switch {
+    case strings.Contains(s,"cc-110-metadata-stalled"):
+        return "CC-110","영상 정보 확인이 오래 걸려서 중단했어","사이트 응답이 지연되거나 영상 엔진이 정보를 가져오지 못했어. 원본 재생을 확인한 뒤 다시 시도해 줘. 다른 영상도 같다면 설정의 엔진 업데이트·진단을 확인해 줘."
+    case strings.Contains(s,"cc-111-download-preparation-stalled"):
+        return "CC-111","영상 정보를 찾았지만 다운로드 준비가 멈췄어","다운로드 준비가 끝나지 않아 안전하게 중단했어. 원본을 다시 확인하고 재시도해 줘. 영상이 길다는 이유만으로 중단하지는 않아."
 	case strings.Contains(s, "429") || strings.Contains(s, "too many requests"):
 		return "CC-102", "사이트에서 잠시 다운로드를 제한했어", "몇 분 뒤 다시 시도해 줘. 짧은 시간에 반복해서 요청하지 마."
 	case isRedditHost(host) && isRedditAPIRestricted(raw):
