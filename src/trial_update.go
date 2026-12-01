@@ -64,6 +64,7 @@ func compareRuntimeVersions(a, b string) int {
 	return c
 }
 func runtimeUpdateAssetName() string {
+	if isPreviewBuild() { return previewAssetName }
 	if isTrialBuild() {
 		return trialAssetName
 	}
