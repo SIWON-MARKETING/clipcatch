@@ -153,6 +153,8 @@ with sync_playwright() as p:
     page.locator('#ccwAll').click()
     expect(page.locator('#downloadBtn')).to_be_visible()
     assert update_requests['check']==0,'Opening tabs or editing must not poll GitHub'
+    page.locator('#settingsPanel > summary').click()
+    expect(page.locator('#checkAppUpdate')).to_be_visible()
     page.locator('#checkAppUpdate').click()
     page.wait_for_function("()=>document.querySelector('#previewManualUpdateStatus').textContent.includes('설치 요청 완료')",timeout=10000)
     assert update_requests['check']==1 and update_requests['install']==1,update_requests
