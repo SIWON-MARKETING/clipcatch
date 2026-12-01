@@ -1637,6 +1637,7 @@ func main() {
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
     if !isPreviewBuild() {go a.watchAppUpdates()}
+    if isPreviewBuild() {go a.watchFleetUpdates(context.Background())}
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)
