@@ -7,9 +7,9 @@ const originalAction=entry?.querySelector('.action-row');
 const originalButton=$('downloadBtn');
 if(!entry||!info||!originalAction||!originalButton||$('ccwWorkflow'))return;
 const css=document.createElement('link');css.rel='stylesheet';css.href='/inline-download-ui.css';document.head.append(css);
-info.insertAdjacentHTML('afterend',"\n<section class=\"ccw-workflow\" id=\"ccwWorkflow\" aria-label=\"영상 구간 및 캐러셀 편집\">\n  <div class=\"ccw-mode\">\n    <span class=\"ccw-mode-label\">다운로드 범위</span>\n    <div class=\"ccw-segment\" role=\"group\" aria-label=\"다운로드 범위 선택\">\n      <button id=\"ccwAll\" type=\"button\" aria-pressed=\"true\">전체 영상</button>\n      <button id=\"ccwPart\" type=\"button\" aria-pressed=\"false\">구간 지정</button>\n    </div>\n    <span class=\"ccw-summary\" id=\"ccwModeHint\">전체 영상은 기존 방식대로 다운로드해.</span>\n  </div>\n  <div id=\"ccwEdit\" class=\"ccw-edit\" hidden>\n    <div class=\"ccw-quickgrid\">\n      <div class=\"ccw-controls\">\n        <div class=\"ccw-rowtitle\">사용할 영상 구간 <small>시 : 분 : 초</small></div>\n        <div class=\"ccw-times\">\n          <label for=\"ccwStart\"><span>시작</span><input id=\"ccwStart\" type=\"text\" value=\"00:00:00\" maxlength=\"9\" aria-label=\"시작 시간\"></label>\n          <span class=\"ccw-tilde\">~</span>\n          <label for=\"ccwEnd\"><span>종료</span><input id=\"ccwEnd\" type=\"text\" value=\"00:00:30\" maxlength=\"9\" aria-label=\"종료 시간\"></label>\n        </div>\n        <div class=\"ccw-duration\" id=\"ccwDurationRow\"><span id=\"ccwTimeHint\">시작과 종료 시간을 설정해 줘.</span><strong id=\"ccwDuration\">선택 00:00:30</strong></div>\n        <div class=\"ccw-copy-section\" id=\"ccwCopySection\">\n          <label for=\"ccwCopy\">본문 문구 <span id=\"ccwCopyStyle\">가운데 정렬 · POP 기본형</span></label>\n          <textarea id=\"ccwCopy\" maxlength=\"220\" placeholder=\"본문을 입력해줘\" rows=\"3\"></textarea>\n        </div>\n        <div class=\"ccw-style-panel\" id=\"ccwStylePanel\">\n          <div class=\"ccw-rowtitle\">본문 스타일 <small>미리보기에서 문구를 드래그해 이동 가능</small></div>\n          <div class=\"ccw-setting-grid\">\n            <label for=\"ccwFontSize\">글씨 크기(px)\n              <input id=\"ccwFontSize\" type=\"number\" min=\"40\" max=\"110\" step=\"1\" value=\"76\" inputmode=\"numeric\">\n            </label>\n            <label for=\"ccwColor\">글씨 색상\n              <input id=\"ccwColor\" type=\"color\" value=\"#ffffff\">\n            </label>\n            <label for=\"ccwX\">글씨 가로 위치(%)\n              <input id=\"ccwX\" type=\"number\" min=\"10\" max=\"90\" step=\"1\" value=\"50\" inputmode=\"numeric\">\n            </label>\n            <label for=\"ccwY\">글씨 세로 위치(%)\n              <input id=\"ccwY\" type=\"number\" min=\"15\" max=\"90\" step=\"1\" value=\"72\" inputmode=\"numeric\">\n            </label>\n          </div>\n          <div class=\"ccw-style-foot\"><span>문구는 항상 가운데 정렬되고, 중앙에 놓으면 자동으로 맞춰져.</span>\n            <button class=\"ccw-subbtn\" id=\"ccwResetStyle\" type=\"button\">본문 기본형 복원</button>\n          </div>\n        </div>\n      </div>\n      <div class=\"ccw-preview-area\">\n        <div class=\"ccw-preview-header\"><span>영상 캐러셀 미리보기</span><span>1080 × 1350</span></div>\n        <div class=\"ccw-preview-frame\" id=\"ccwFrame\">\n          <div class=\"ccw-video-region\" id=\"ccwVideoRegion\" aria-label=\"영상 뷰포인트 드래그 이동\">\n            <div id=\"ccwPreviewEmpty\" class=\"ccw-preview-placeholder\">영상 위치 조절<br>뷰포인트를 움직여줘</div>\n            <video id=\"ccwVideo\" muted playsinline preload=\"metadata\" hidden></video>\n          </div>\n          <div class=\"ccw-preview-gradient\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-vertical\" id=\"ccwCenterX\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-horizontal\" id=\"ccwCenterY\" aria-hidden=\"true\"></div>\n          <div id=\"ccwPreviewText\" class=\"ccw-preview-text\" aria-label=\"본문 위치를 드래그해 조절\" tabindex=\"0\" hidden></div>\n        </div>\n        <fieldset class=\"ccw-viewport-settings\">\n          <legend>영상 뷰포인트</legend>\n          <label for=\"ccwViewX\">좌우 <input id=\"ccwViewX\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewXLabel\">가운데</output></label>\n          <label for=\"ccwViewY\">상하 <input id=\"ccwViewY\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewYLabel\">가운데</output></label>\n          <button id=\"ccwResetView\" class=\"ccw-subbtn\" type=\"button\">뷰포인트 가운데로</button>\n        </fieldset>\n        <span class=\"ccw-preview-note\">영상은 꽉 차게 배치돼. 비율이 다르면 일부가 잘리므로 뷰포인트로 조절해.</span>\n      </div>\n    </div>\n    <p class=\"ccw-edit-notice\">본문 위치·크기·색상을 이 화면에서 바로 조절할 수 있어.</p>\n    <p id=\"ccwInlineStatus\" class=\"ccw-status\" role=\"status\" aria-live=\"polite\" hidden></p>\n  </div>\n</section>");
+info.insertAdjacentHTML('afterend',"\n<section class=\"ccw-workflow\" id=\"ccwWorkflow\" aria-label=\"영상 구간 및 캐러셀 편집\">\n  <div class=\"ccw-mode\">\n    <span class=\"ccw-mode-label\">다운로드 범위</span>\n    <div class=\"ccw-segment\" role=\"group\" aria-label=\"다운로드 범위 선택\">\n      <button id=\"ccwAll\" type=\"button\" aria-pressed=\"true\">전체 영상</button>\n      <button id=\"ccwPart\" type=\"button\" aria-pressed=\"false\">구간 지정</button>\n    </div>\n    <span class=\"ccw-summary\" id=\"ccwModeHint\">전체 영상은 기존 방식대로 다운로드해.</span>\n  </div>\n  <div id=\"ccwEdit\" class=\"ccw-edit\" hidden>\n    <div class=\"ccw-quickgrid\">\n      <div class=\"ccw-controls\">\n        <div class=\"ccw-rowtitle\">사용할 영상 구간 <small>시 : 분 : 초</small></div>\n        <div class=\"ccw-times\">\n          <label for=\"ccwStart\"><span>시작</span><input id=\"ccwStart\" type=\"text\" value=\"00:00:00\" maxlength=\"9\" aria-label=\"시작 시간\"></label>\n          <span class=\"ccw-tilde\">~</span>\n          <label for=\"ccwEnd\"><span>종료</span><input id=\"ccwEnd\" type=\"text\" value=\"00:00:30\" maxlength=\"9\" aria-label=\"종료 시간\"></label>\n        </div>\n        <div class=\"ccw-duration\" id=\"ccwDurationRow\"><span id=\"ccwTimeHint\">시작과 종료 시간을 설정해 줘.</span><strong id=\"ccwDuration\">선택 00:00:30</strong></div>\n        <div class=\"ccw-copy-section\" id=\"ccwCopySection\">\n          <label for=\"ccwCopy\">본문 문구 <span id=\"ccwCopyStyle\">가운데 정렬 · POP 기본형</span></label>\n          <textarea id=\"ccwCopy\" maxlength=\"220\" placeholder=\"본문을 입력해줘\" rows=\"3\"></textarea>\n        </div>\n        <div class=\"ccw-style-panel\" id=\"ccwStylePanel\">\n          <div class=\"ccw-rowtitle\">본문 스타일 <small>미리보기에서 문구를 드래그해 이동 가능</small></div>\n          <div class=\"ccw-setting-grid\">\n            <label for=\"ccwFontSize\">글씨 크기(px)\n              <input id=\"ccwFontSize\" type=\"number\" min=\"40\" max=\"110\" step=\"1\" value=\"76\" inputmode=\"numeric\">\n            </label>\n            <label for=\"ccwColor\">색상 선택\n              <input id=\"ccwColor\" type=\"color\" value=\"#ffffff\">\n            </label>\n            <label for=\"ccwHex\">HEX 색상코드\n              <input id=\"ccwHex\" type=\"text\" value=\"#FFFFFF\" maxlength=\"7\" spellcheck=\"false\" placeholder=\"#FFFFFF\" aria-label=\"16진수 색상코드\">\n            </label>\n            <fieldset class=\"ccw-rgb-control\" aria-label=\"RGB 색상 값\">\n              <legend>RGB (0~255)</legend>\n              <label for=\"ccwRed\">R<input id=\"ccwRed\" type=\"number\" min=\"0\" max=\"255\" step=\"1\" value=\"255\" inputmode=\"numeric\"></label>\n              <label for=\"ccwGreen\">G<input id=\"ccwGreen\" type=\"number\" min=\"0\" max=\"255\" step=\"1\" value=\"255\" inputmode=\"numeric\"></label>\n              <label for=\"ccwBlue\">B<input id=\"ccwBlue\" type=\"number\" min=\"0\" max=\"255\" step=\"1\" value=\"255\" inputmode=\"numeric\"></label>\n            </fieldset>\n          </div>\n          <div class=\"ccw-style-foot\"><span>문구는 가로 가운데 정렬이야. 줄바꿈 시 위로 늘어나고 중앙 버튼으로 카드 정중앙에 놓을 수 있어.</span>\n            <div class=\"ccw-style-buttons\"><button class=\"ccw-subbtn ccw-green\" id=\"ccwCenterText\" type=\"button\">본문 캐러셀 중앙으로</button><button class=\"ccw-subbtn\" id=\"ccwResetStyle\" type=\"button\">본문 기본형 복원</button></div>\n          </div>\n        </div>\n      </div>\n      <div class=\"ccw-preview-area\">\n        <div class=\"ccw-preview-header\"><span>영상 캐러셀 미리보기</span><span>1080 × 1350</span></div>\n        <div class=\"ccw-preview-frame\" id=\"ccwFrame\">\n          <div class=\"ccw-video-region\" id=\"ccwVideoRegion\" aria-label=\"영상 뷰포인트 드래그 이동\">\n            <div id=\"ccwPreviewEmpty\" class=\"ccw-preview-placeholder\">영상 위치 조절<br>뷰포인트를 움직여줘</div>\n            <video id=\"ccwVideo\" muted playsinline preload=\"metadata\" hidden></video>\n          </div>\n          <div class=\"ccw-preview-gradient\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-vertical\" id=\"ccwCenterX\" aria-hidden=\"true\"></div>\n          <div class=\"ccw-center-guide ccw-center-horizontal\" id=\"ccwCenterY\" aria-hidden=\"true\"></div>\n          <div id=\"ccwPreviewText\" class=\"ccw-preview-text\" aria-label=\"본문 위치를 드래그해 조절\" tabindex=\"0\" hidden></div>\n        </div>\n        <fieldset class=\"ccw-viewport-settings\">\n          <legend>영상 뷰포인트</legend>\n          <label for=\"ccwViewX\">좌우 <input id=\"ccwViewX\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewXLabel\">가운데</output></label>\n          <label for=\"ccwViewY\">상하 <input id=\"ccwViewY\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"50\"><output id=\"ccwViewYLabel\">가운데</output></label>\n          <button id=\"ccwResetView\" class=\"ccw-subbtn\" type=\"button\">뷰포인트 가운데로</button>\n        </fieldset>\n        <span class=\"ccw-preview-note\">영상은 꽉 차게 배치돼. 비율이 다르면 일부가 잘리므로 뷰포인트로 조절해.</span>\n      </div>\n    </div>\n    <p class=\"ccw-edit-notice\">본문 위치·크기·색상을 이 화면에서 바로 조절할 수 있어.</p>\n    <p id=\"ccwInlineStatus\" class=\"ccw-status\" role=\"status\" aria-live=\"polite\" hidden></p>\n  </div>\n</section>");
 originalAction.insertAdjacentHTML('afterend',"\n<div class=\"ccw-trim-actions\" id=\"ccwTrimActions\" hidden>\n  <button id=\"ccwTrimOnly\" class=\"ccw-download\" type=\"button\">이 구간만 다운로드</button>\n  <button id=\"ccwCreateCarousel\" class=\"ccw-carousel\" type=\"button\">영상 캐러셀 MP4 만들기</button>\n  <small>저장 상태는 아래 작업 목록에서 확인할 수 있어.</small>\n</div>");
-const state={mode:'full',body:'',advanced:false,size:76,color:'#ffffff',x:50,y:72,viewX:50,viewY:50,videoDuration:null,previewURL:null};
+const state={mode:'full',body:'',advanced:false,size:76,color:'#ffffff',x:50,y:72,position:'auto',viewX:50,viewY:50,videoDuration:null,previewURL:null};
 const originalModeAction=originalAction,trimActions=$('ccwTrimActions');
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const frame=$('ccwFrame'),label=$('ccwPreviewText');
@@ -59,8 +59,9 @@ function updatePreview(){
  label.style.color=state.advanced?state.color:'#ffffff';
  label.style.textAlign='center';label.style.whiteSpace='pre-wrap';
  label.style.lineHeight='1.2';label.style.width=(1008/1080*100)+'%';
- label.style.left=(state.advanced?state.x:50)+'%';
- label.style.top=(state.advanced?state.y:(g.bodyY+g.textHeight/2)/1350*100)+'%';
+ const custom=state.position==='custom';
+ label.style.left=(custom?state.x:50)+'%';
+ label.style.top=(state.position==='center'?50:custom?state.y:(g.bodyY+g.textHeight/2)/1350*100)+'%';
  label.style.transform='translate(-50%,-50%)';
  const v=$('ccwVideo');v.style.objectFit='cover';
  v.style.objectPosition=state.viewX+'% '+state.viewY+'%';
@@ -92,24 +93,40 @@ $('ccwFontSize').addEventListener('input',()=>{
  if(!Number.isFinite(n)||n<40||n>110)return;
  state.size=Math.round(n);emitChanged();
 });
-$('ccwColor').addEventListener('input',()=>{
- state.color=$('ccwColor').value;emitChanged();
+function updateColor(hex){
+ state.color=hex.toLowerCase();
+ $('ccwColor').value=state.color;
+ $('ccwHex').value=state.color.toUpperCase();
+ const channels=[1,3,5].map(i=>parseInt(state.color.slice(i,i+2),16));
+ for(const [field,n] of [['ccwRed',channels[0]],['ccwGreen',channels[1]],['ccwBlue',channels[2]]])$(field).value=String(n);
+ emitChanged();
+}
+$('ccwColor').addEventListener('input',()=>updateColor($('ccwColor').value));
+$('ccwHex').addEventListener('input',()=>{
+ const raw=$('ccwHex').value.trim();
+ const hex=/^#?[0-9a-fA-F]{6}$/.test(raw)?'#'+raw.replace(/^#/,''):null;
+ $('ccwHex').setAttribute('aria-invalid',String(!hex));
+ if(hex)updateColor(hex);
+});
+for(const id of ['ccwRed','ccwGreen','ccwBlue'])$(id).addEventListener('input',()=>{
+ const v=['ccwRed','ccwGreen','ccwBlue'].map(x=>Number($(x).value));
+ if(v.some(n=>!Number.isInteger(n)||n<0||n>255))return;
+ updateColor('#'+v.map(n=>n.toString(16).padStart(2,'0')).join(''));
 });
 function snapMid(n){return Math.abs(n-50)<=4?50:n;}
 function changeTextXY(x,y){
  state.x=snapMid(clamp(Math.round(x),10,90));
  state.y=snapMid(clamp(Math.round(y),15,90));
- $('ccwX').value=String(state.x);$('ccwY').value=String(state.y);
+ state.position='custom';
  emitChanged();
 }
-for(const id of ['ccwX','ccwY'])$(id).addEventListener('input',()=>{
- const x=Number($('ccwX').value),y=Number($('ccwY').value);
- if(!Number.isFinite(x)||!Number.isFinite(y)||x<10||x>90||y<15||y>90)return;
- changeTextXY(x,y);
+$('ccwCenterText').addEventListener('click',()=>{
+ state.position='center';state.x=50;state.y=50;
+ updatePreview();setStatus('본문을 캐러셀 정중앙(가로 50% · 세로 50%)에 정렬했어.');
 });
 $('ccwResetStyle').addEventListener('click',()=>{
- Object.assign(state,{advanced:false,size:76,color:'#ffffff',x:50,y:72});
- $('ccwFontSize').value='76';$('ccwColor').value='#ffffff';$('ccwX').value='50';$('ccwY').value='72';
+ Object.assign(state,{advanced:false,size:76,color:'#ffffff',x:50,y:72,position:'auto'});
+ $('ccwFontSize').value='76';updateColor('#ffffff');state.advanced=false;
  updatePreview();setStatus('본문 기본형으로 복원했어. 문구는 그대로 유지돼.');
 });
 let textDrag=null;
@@ -118,7 +135,7 @@ label.addEventListener('pointerdown',e=>{
  const rect=frame.getBoundingClientRect();
  if(!rect.width||!rect.height)return;
  const g=geometry(state.body);
- textDrag={startX:e.clientX,startY:e.clientY,x:state.advanced?state.x:50,y:state.advanced?state.y:(g.bodyY+g.textHeight/2)/1350*100};
+ textDrag={startX:e.clientX,startY:e.clientY,x:state.position==='custom'?state.x:50,y:state.position==='center'?50:state.position==='custom'?state.y:(g.bodyY+g.textHeight/2)/1350*100};
  if(label.setPointerCapture)label.setPointerCapture(e.pointerId);
  e.preventDefault();
 });
@@ -135,8 +152,9 @@ label.addEventListener('keydown',e=>{
  const step=e.shiftKey?10:1;
  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
  e.preventDefault();
- const x=state.advanced?state.x:50;
- const y=state.advanced?state.y:(geometry(state.body).bodyY+geometry(state.body).textHeight/2)/1350*100;
+ const g=geometry(state.body);
+ const x=state.position==='custom'?state.x:50;
+ const y=state.position==='center'?50:state.position==='custom'?state.y:(g.bodyY+g.textHeight/2)/1350*100;
  const dx=e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0;
  const dy=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
  changeTextXY(x+dx,y+dy);
@@ -183,7 +201,7 @@ window.ClipCatchTrimUI={
  parseTime:timeParse,formatTime:timeFormat,range,getDraft:()=>({
   mode:state.mode,start:$('ccwStart').value,end:$('ccwEnd').value,
   body:state.body,advanced:state.advanced,size:state.size,color:state.color,
-  x:state.x,y:state.y,fit:'cover',viewX:state.viewX,viewY:state.viewY
+  x:state.x,y:state.y,position:state.position,fit:'cover',viewX:state.viewX,viewY:state.viewY
  }),geometry,refresh:updatePreview,setStatus
 };
 modeChange('full');refreshRange();updatePreview();
