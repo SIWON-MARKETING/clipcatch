@@ -41,6 +41,7 @@ type editStream struct {
 	Transfer    string `json:"color_transfer"`
 	ColorSpace  string `json:"color_space"`
 	FrameRate   string `json:"avg_frame_rate"`
+	FrameCount  string `json:"nb_frames"`
 	Disposition struct {
 		Attached int `json:"attached_pic"`
 	} `json:"disposition"`
@@ -105,7 +106,7 @@ func inspectEditMedia(parent context.Context, ffmpeg, path string) (editMedia, e
 	defer cancel()
 	out := &cappedBuffer{Limit: 1 << 20}
 	errout := &cappedBuffer{Limit: 4096}
-	cmd := hiddenCommandContext(ctx, editProbePath(ffmpeg), "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "stream=index,codec_type,codec_name,pix_fmt,width,height,color_transfer,color_space,color_primaries,color_range,avg_frame_rate,r_frame_rate,sample_aspect_ratio,field_order,profile,sample_rate,channels:stream_side_data=rotation,side_data_type:stream_disposition=attached_pic:format=format_name,duration", "-of", "json", path)
+	cmd := hiddenCommandContext(ctx, editProbePath(ffmpeg), "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "stream=index,codec_type,codec_name,pix_fmt,width,height,color_transfer,color_space,color_primaries,color_range,avg_frame_rate,r_frame_rate,nb_frames,sample_aspect_ratio,field_order,profile,sample_rate,channels:stream_side_data=rotation,side_data_type:stream_disposition=attached_pic:format=format_name,duration", "-of", "json", path)
 	cmd.Stdout = out
 	cmd.Stderr = errout
 	if e = cmd.Run(); e != nil {

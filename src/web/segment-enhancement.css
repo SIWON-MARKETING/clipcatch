@@ -1,0 +1,192 @@
+/* Independent Preview V2: compact six-field time entry in the existing video panel. */
+.ccw-times{grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)!important;align-items:center}
+.ccw-clock{min-width:0}
+.ccw-clock-title{font-size:12px;color:#c2d5e0;font-weight:800;margin-bottom:6px}
+.ccw-clock-cells{display:flex;align-items:center;gap:4px}
+.ccw-clock-part{display:flex!important;align-items:center;flex:1 1 0;min-width:0;gap:4px;margin:0!important}
+.ccw-clock-part input{background:#0d141d;border:1px solid #455563;color:#f9fcff;font:800 16px/1.15 Consolas,monospace;min-height:42px;min-width:0;width:100%;max-width:none;text-align:center;padding:7px 1px;border-radius:8px;appearance:textfield;-moz-appearance:textfield}
+.ccw-clock-part input::-webkit-inner-spin-button,.ccw-clock-part input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.ccw-clock-part input:focus-visible{outline:2px solid #d9ff57;border-color:#d9ff57;outline-offset:1px}
+.ccw-clock-part input[aria-invalid=true]{border-color:#bb656d}
+.ccw-clock-part span{font-size:11px;font-weight:750;color:#a9bbc8;white-space:nowrap}
+.ccw-clock-colon{color:#788d9d;font-size:13px}
+.ccw-between{font-size:14px;color:#8b9eac;text-align:center;margin-top:18px}
+.ccw-clock .ccw-clock-cells label{display:flex;align-items:center}
+#ccwFrame.ccw-bridge-basic .ccw-preview-gradient,
+#ccwDetailPreview.ccw-bridge-basic .ccw-preview-gradient{z-index:1}
+.ccw-preview-frame .ccw-preview-text{z-index:3;pointer-events:none}
+#ccwChooseLocal{display:none!important}
+#ccwFrame .ccw-preview-gradient,#ccwDetailPreview .ccw-preview-gradient{background:#0e0e10!important}
+#ccwFrame .ccw-preview-placeholder{padding:12px}
+.ccw-detail-preview .ccw-detail-overlay{z-index:3}
+/* Number label deliberately removed from the video carousel. */
+.ccw-trim-actions button:disabled{opacity:.45;cursor:progress}
+#ccwInlineStatus:not([hidden]){border-top:1px solid #344453;padding-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:970px){
+  .ccw-times{grid-template-columns:1fr 14px 1fr!important;gap:5px}
+  .ccw-clock-cells{gap:2px}
+  .ccw-clock-part{gap:2px}
+  .ccw-clock-part input{font-size:13px;min-height:39px}
+  .ccw-clock-part span{font-size:10px}
+}
+@media(max-width:670px){
+  .ccw-times{grid-template-columns:1fr}
+  .ccw-between{margin:0;line-height:1}
+  .ccw-clock-part input{font-size:16px}
+}
+
+/* test.12: single in-page preview. No separate advanced modal. */
+.ccw-preview-frame .ccw-preview-text{pointer-events:auto!important;touch-action:none;text-align:center!important}
+#ccwVideoRegion{cursor:default;touch-action:auto}
+#ccwFrame .ccw-preview-gradient{background:#0e0e10!important}
+#ccwFrame .ccw-center-guide.visible{opacity:.85}
+
+
+/* test.20 — UI-only cleanup. Preview's time, caption, source and render
+   semantics are unchanged; only the placement, priority and spacing change. */
+#ccwWorkflow #ccwModeHint,
+#ccwEdit #ccwCopyStyle,
+#ccwEdit .ccw-edit-notice,
+#ccwEdit .ccw-trim-actions small {display:none!important}
+#ccwEdit[hidden],#ccwEdit .ccw-trim-actions[hidden] {display:none!important}
+
+/* Step flow on wide screens: time + copy, preview, then the two export paths.
+   On narrow screens the same DOM follows time -> copy -> preview -> export. */
+#ccwEdit {
+  display:grid;
+  grid-template-columns:minmax(0,1.32fr) minmax(280px,.78fr);
+  grid-template-areas:"controls preview" "actions preview" "status status";
+  column-gap:22px;
+  row-gap:14px;
+  align-items:start;
+  padding:17px 19px 18px;
+}
+#ccwEdit .ccw-quickgrid{display:contents}
+#ccwEdit .ccw-controls{grid-area:controls;min-width:0}
+#ccwEdit .ccw-preview-area{grid-area:preview;min-width:0}
+#ccwEdit .ccw-trim-actions{grid-area:actions}
+#ccwEdit #ccwInlineStatus{grid-area:status;min-width:0}
+#ccwEdit #ccwInlineStatus[hidden]{display:none!important}
+
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-mode{
+  padding:10px 17px;
+  border-bottom:0;
+  gap:10px;
+}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-edit{padding:17px 19px 18px}
+#ccwEdit .ccw-rowtitle{margin:0 0 12px;font-size:14px;color:#f1f6fa}
+#ccwEdit .ccw-times{display:flex!important;align-items:flex-end;flex-wrap:wrap;gap:12px!important}
+#ccwEdit .ccw-clock{flex:0 0 auto;min-width:0}
+#ccwEdit .ccw-clock-title{margin:0 0 7px;font-size:11px;font-weight:750;color:#aebfcc}
+#ccwEdit .ccw-clock-cells{display:flex;align-items:center;gap:5px}
+#ccwEdit .ccw-clock-part{flex:0 0 auto;display:block!important;min-width:0;margin:0!important}
+#ccwEdit .ccw-clock-part span{display:none!important}
+#ccwEdit .ccw-clock-colon{font-size:15px;color:#8395a5;font-weight:700;line-height:42px}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-clock-part input{
+  width:52px;min-width:52px;max-width:52px;
+  height:42px;min-height:42px;
+  padding:6px 2px;
+  background:#0c1520;border-color:#455767;border-radius:8px;
+  text-align:center;font-size:17px;line-height:1.2;letter-spacing:0;
+  font-variant-numeric:tabular-nums;
+}
+#ccwEdit .ccw-between{margin:0 3px 11px;align-self:end;font-size:16px;line-height:24px}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-duration{
+  margin:10px 0 0;min-height:0;justify-content:flex-start;
+}
+#ccwEdit .ccw-duration:not([data-error=true]) #ccwTimeHint{display:none}
+#ccwEdit #ccwDuration{
+  padding:4px 9px;background:#233426;border:1px solid #425b36;
+  border-radius:7px;font-size:11px;font-weight:800;color:#d9f5b3;
+}
+#ccwEdit .ccw-duration[data-error=true] #ccwDuration{
+  color:#ffc8c8;border-color:#824b54;background:#33232b;
+}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-copy-section{margin-top:20px}
+#ccwEdit .ccw-copy-section label{margin-bottom:8px;font-size:13px;color:#f0f5f8}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-copy-section textarea{
+  min-height:88px;max-height:165px;padding:11px 13px;
+  background:#0e1721;border-color:#415264;border-radius:10px;
+  font-size:13px;line-height:1.5;
+}
+#ccwStylePanel{
+  padding:0;margin-top:12px;border:0;border-radius:0;background:none;box-shadow:none;
+}
+#ccwEdit .ccw-style-toolbar{gap:8px;align-items:center}
+#ccwEdit .ccw-style-toolbar .ccw-subbtn{
+  padding:9px 12px;border-radius:8px;font-size:11px;
+}
+#ccwEdit .ccw-font-control{gap:7px;margin-right:4px}
+#ccwEdit #ccwCenterText{background:#25352e;border-color:#516b44;color:#dbf9b4}
+
+/* Show the Preview itself first; less-used video options remain underneath. */
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-preview-area{
+  gap:11px;padding:14px 14px 12px;
+  border:1px solid #344658;border-radius:13px;
+  background:#111b25;align-content:start;
+}
+#ccwEdit .ccw-preview-header{margin:0;font-size:13px;font-weight:800;color:#ebf1f5}
+#ccwEdit .ccw-preview-header span:last-child{
+  padding:3px 7px;border:1px solid #344657;border-radius:6px;
+  color:#aebfca;font-size:10px;white-space:nowrap;
+}
+#ccwEdit .ccw-preview-frame{
+  width:min(100%,310px);height:auto;aspect-ratio:4/5;
+  max-width:100%;border:1px solid #3d5365;border-radius:8px;box-shadow:none;
+}
+#ccwEdit .ccw-preview-options{
+  margin:0;justify-content:center;padding:2px 0 0;
+}
+#ccwEdit .ccw-gaussian-control{gap:7px;font-size:11px}
+#ccwEdit .ccw-gaussian-control small{font-size:10px;color:#8ca0ad}
+#ccwEdit .ccw-preview-placeholder{
+  padding:14px;font-size:11px;line-height:1.6;color:#8da0b0;
+}
+#ccwEdit .ccw-preview-note:not([hidden]){
+  margin:0;max-width:310px;color:#ffd38c;font-size:11px;line-height:1.5;
+}
+
+/* One primary action: make a carousel. Extracting just the section is secondary. */
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-trim-actions{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  margin:4px 0 0;padding:15px 0 0;
+  border-top:1px solid #344657;
+}
+#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-trim-actions button{
+  min-height:44px;padding:11px 16px;
+  border-radius:9px;font-size:12px;font-weight:850;
+  transition:border-color .12s ease,background-color .12s ease;
+}
+#ccwEdit .ccw-trim-actions .ccw-download{
+  background:#222f3c;border:1px solid #516171;color:#dce7f0;
+}
+#ccwEdit .ccw-trim-actions .ccw-download:hover{
+  background:#304153;border-color:#8da2b5;
+}
+#ccwEdit .ccw-trim-actions .ccw-carousel{
+  background:#d9ff57;color:#18230d;border:1px solid #d9ff57;
+}
+#ccwEdit .ccw-trim-actions .ccw-carousel:hover{background:#e6ff88;border-color:#e6ff88}
+#ccwEdit .ccw-trim-actions button:focus-visible{
+  outline:2px solid #d9ff57;outline-offset:3px;
+}
+
+@media (max-width:920px){
+  #ccwEdit,#downloadPanel:has(#ccwEdit:not([hidden])) .ccw-edit{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"controls" "preview" "actions" "status";
+    row-gap:17px;padding:14px 15px 16px;
+  }
+  #ccwEdit .ccw-preview-area{max-width:100%}
+}
+@media(max-width:560px){
+  #ccwEdit .ccw-times{gap:7px!important}
+  #ccwEdit .ccw-clock{flex-basis:100%}
+  #ccwEdit .ccw-between{display:none}
+  #ccwEdit .ccw-clock-cells{gap:7px}
+  #downloadPanel:has(#ccwEdit:not([hidden])) .ccw-clock-part input{
+    width:57px;min-width:57px;max-width:57px;
+  }
+  #ccwEdit .ccw-trim-actions{flex-direction:column;align-items:stretch}
+  #ccwEdit .ccw-trim-actions button{width:100%}
+}

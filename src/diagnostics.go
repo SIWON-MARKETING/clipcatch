@@ -26,8 +26,14 @@ type DiagnosticState struct {
 func classifyDownloadError(raw, host string) (string, string, string) {
 	s := strings.ToLower(raw)
 	switch {
+    case strings.Contains(s,"cc-110-metadata-stalled"):
+        return "CC-110","영상 정보 확인이 오래 걸려서 중단했어","사이트 응답이 지연되거나 영상 엔진이 정보를 가져오지 못했어. 원본 재생을 확인한 뒤 다시 시도해 줘. 다른 영상도 같다면 설정의 엔진 업데이트·진단을 확인해 줘."
+    case strings.Contains(s,"cc-111-download-preparation-stalled"):
+        return "CC-111","영상 정보를 찾았지만 다운로드 준비가 멈췄어","다운로드 준비가 끝나지 않아 안전하게 중단했어. 원본을 다시 확인하고 재시도해 줘. 영상이 길다는 이유만으로 중단하지는 않아."
 	case strings.Contains(s, "429") || strings.Contains(s, "too many requests"):
 		return "CC-102", "사이트에서 잠시 다운로드를 제한했어", "몇 분 뒤 다시 시도해 줘. 짧은 시간에 반복해서 요청하지 마."
+	case isRedditHost(host) && isRedditAPIRestricted(raw):
+		return "CC-104", "레딧 영상 정보 요청이 차단됐어", "공개 게시물이 브라우저에서 재생된다면 ClipCatch Browser 확장 기능에서 현재 게시물 영상을 찾아 전송해 줘. 해당 영상의 다운로드 성공은 별도로 확인해야 해."
 	case needsAuth(raw):
 		if isRedditHost(host) {
 			return "CC-103", "레딧 로그인 확인이 필요해", "레딧 전용 인증을 연결한 뒤 해당 영상만 다시 시도해 줘."
@@ -246,14 +252,14 @@ func safeErrorCode(code string) string {
 		return code
 	}
 	switch code {
-	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-199", "CC-201", "CC-312", "CC-313", "CC-314", "CC-315", "CC-401", "CC-402", "CC-421":
+	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-110", "CC-111", "CC-199", "CC-201", "CC-312", "CC-313", "CC-314", "CC-315", "CC-401", "CC-402", "CC-316", "CC-421", "CC-422", "CC-423", "CC-424", "CC-425", "CC-426", "CC-427":
 		return code
 	}
 	return "CC-199"
 }
 func isDownloadErrorCode(code string) bool {
 	switch code {
-	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-199", "CC-201":
+	case "CC-101", "CC-102", "CC-103", "CC-104", "CC-105", "CC-106", "CC-107", "CC-108", "CC-109", "CC-110", "CC-111", "CC-199", "CC-201":
 		return true
 	}
 	return false
