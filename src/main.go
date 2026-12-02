@@ -269,7 +269,7 @@ func (a *App) routes() {
 		writeJSON(w, 200, state)
 	})
 	mux.HandleFunc("POST /api/download", a.downloadHandler)
-	if !isTrialBuild() { a.segmentRoutes(mux) }
+	a.segmentRoutes(mux) // Handlers return 404 for TEST2; no segment work is exposed there.
 	mux.HandleFunc("POST /api/cancel-download", a.cancelDownloadHandler)
 	mux.HandleFunc("POST /api/retry-failed", a.retryFailedHandler)
 	mux.HandleFunc("POST /api/update-tool", a.updateToolHandler)

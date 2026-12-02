@@ -338,6 +338,12 @@ func probeSegmentVideo(parent context.Context, ffmpeg, path string)(duration flo
 }
 func isFinite(n float64)bool{return !math.IsNaN(n)&&!math.IsInf(n,0)}
 
+// The Assembly path must prove that the bounded extraction is the requested
+// duration, rather than treating a shorter/longer recording as success.
+func assemblySectionDurationMatches(s *segmentSpec,duration float64) bool {
+    return s!=nil && s.End>s.Start && isFinite(duration) && duration>0 && math.Abs(duration-float64(s.End-s.Start))<=0.5
+}
+
 // Always publish a compatibility-checked section. Audio is normalized even
 // when an already-compatible video track can be copied without re-encoding.
 func (a *App) finishSegment(id string,ctx context.Context){
@@ -359,6 +365,8 @@ func (a *App) finishSegment(id string,ctx context.Context){
             a.segmentFailure(id,"CC-423","원본이 선택 구간 끝보다 짧아서 추출을 중단했어.");return
         }
         duration=float64(s.End-s.Start)
+    }else if assemblySectionPage(j.URL) && !assemblySectionDurationMatches(s,duration) {
+        a.segmentFailure(id,"CC-423",fmt.Sprintf("국회 영상 구간 길이가 맞지 않아 중단했어. 요청 %d초 / 추출 %.2f초",s.End-s.Start,duration));return
     }else if duration>float64(s.End-s.Start)+4 {
         a.segmentFailure(id,"CC-423","선택 구간보다 긴 영상이 저장됐어. 전체 영상으로 잘못 저장되지 않도록 중단했어.");return
     }
@@ -479,6 +487,10 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
         if err=render(false);err!=nil{return "",err}
         if err=verifySegmentMP4(parent,ff,temp,duration,hasAudio);err!=nil{return "",err}
     }
+    if fallback!=nil&&assemblySectionPage(fallback.URL) {
+        actual,audio,e:=probeSegmentVideo(parent,ff,temp)
+        if e!=nil||!audio||!assemblySectionDurationMatches(s,actual){return "",errors.New("Assembly section duration/audio validation failed")}
+    }
     // The user's Downloads folder may be on another Windows volume. Reuse
     // the cancellable, no-overwrite publisher instead of a cross-drive rename.
     stem:="ClipCatch_"+segmentStamp(s.Start)+"_"+segmentStamp(s.End)+"_"+id+"_section"
@@ -567,6 +579,10 @@ func (a *App) renderSegmentCarouselWithEncoder(parent context.Context,id,ff,sour
     a.clearJobProcess(id,cmd)
     if err!=nil{return "",fmt.Errorf("render failed (%d diagnostic bytes): %w",len(output),err)}
     if err=verifySegmentMP4(parent,ff,temp,duration,true);err!=nil{return "",err}
+    if fallback!=nil&&assemblySectionPage(fallback.URL) {
+        actual,audio,e:=probeSegmentVideo(parent,ff,temp)
+        if e!=nil||!audio||!assemblySectionDurationMatches(s,actual){return "",errors.New("Assembly carousel duration/audio validation failed")}
+    }
     stem:="ClipCatch_"+segmentStamp(s.Start)+"_"+segmentStamp(s.End)+"_"+id+"_1080x1350"
     return publishQuality(parent,temp,a.saveDir,stem,".mp4")
 }

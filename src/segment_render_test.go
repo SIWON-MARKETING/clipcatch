@@ -82,6 +82,9 @@ func TestStableSegmentAPIIsIsolatedAndRedditUsesExtensionOnly(t *testing.T) {
     blocked:=httptest.NewRecorder()
     trial.mux.ServeHTTP(blocked,httptest.NewRequest("POST","/api/segment",strings.NewReader(valid)))
     if blocked.Code!=404 {t.Fatalf("legacy TEST2 must not expose stable segment endpoint: %d",blocked.Code)}
+    preset:=httptest.NewRecorder()
+    trial.mux.ServeHTTP(preset,httptest.NewRequest("GET","/api/segment/preset",nil))
+    if preset.Code!=404 || len(trial.state.Jobs)!=0 {t.Fatal("TEST2 received stable segment data or queued work")}
 }
 
 func TestSegmentFFmpegLocalCarouselEndToEnd(t *testing.T) {

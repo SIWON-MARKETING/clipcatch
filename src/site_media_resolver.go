@@ -330,6 +330,22 @@ func specialMediaDownloadFlags(media siteVideoMetadata) []string {
     return nil
 }
 
+// Official Assembly recordings are HLS VODs. yt-dlp passes the requested
+// seek and duration as FFmpeg INPUT options. Also bound the OUTPUT time,
+// because a discontinuous HLS input clock may exceed the input duration.
+// Never convert a section request into an unbounded full recording download.
+func assemblySectionPage(raw string) bool {
+    u,err:=url.Parse(raw)
+    return err==nil&&u.Hostname()=="w3.assembly.go.kr"&&u.Path=="/main/player.do"
+}
+func siteMediaDownloadFlagsForJob(media siteVideoMetadata,j *Job) []string {
+    flags:=specialMediaDownloadFlags(media)
+    if len(flags)==0||j==nil||j.Segment==nil||j.SegmentFallback||!assemblySectionPage(j.URL){return flags}
+    s:=j.Segment
+    if s.Start<0||s.End<=s.Start||s.End-s.Start>3600||s.End>86400{return flags}
+    return append(flags,"--downloader-args","ffmpeg_o:-t "+strconv.Itoa(s.End-s.Start))
+}
+
 // Temporary yt-dlp info JSON uses the same download queue, progress, output
 // folder, media preparation and cancellation as other providers. Delete it
 // after the process exits; signed CDN tokens never enter job history or args.
@@ -359,6 +375,6 @@ func (a *App) siteVideoDownloadArgs(ctx context.Context,j *Job,args []string) ([
     if len(args)==0 || args[len(args)-1]!=j.URL {
         cleanup();return nil,nil,errors.New("다운로드 입력을 확인하지 못했어")
     }
-    args=append(append(append([]string{},args[:len(args)-1]...),specialMediaDownloadFlags(media)...),"--load-info-json",filepath.Clean(f.Name()))
+    args=append(append(append([]string{},args[:len(args)-1]...),siteMediaDownloadFlagsForJob(media,j)...),"--load-info-json",filepath.Clean(f.Name()))
     return args,cleanup,nil
 }
