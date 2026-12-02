@@ -20,7 +20,7 @@ import (
 const (
 	stableUpdateHintURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/latest/download/build-info.json"
 	// Stable builds only check on user activity; this is a cooldown, not a timer.
-	automaticUpdateCooldown = time.Hour
+	automaticUpdateCooldown = 15 * time.Minute
 	trialUpdateInterval     = 15 * time.Minute
 )
 
@@ -199,7 +199,7 @@ func updateCheckDelay(trial bool, failures int, full bool) time.Duration {
 	if trial {
 		return trialUpdateInterval
 	}
-	// Failed checks also wait for the next user action after one hour. Explicit
+	// Failed checks also wait for the next user action after fifteen minutes. Explicit
 	// manual checks still work, except when GitHub supplied a Retry-After limit.
 	return automaticUpdateCooldown
 }

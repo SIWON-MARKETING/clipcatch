@@ -11,7 +11,7 @@ func (a *App) startupUpdateCheckingLocked() bool {
 	return a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
 }
 func (a *App) newWorkBlockedLocked() bool {
-	return a.startupUpdateCheckingLocked() || a.stopping || updateInProgress(a.state.AppUpdate.Status) || a.updateRequiredLocked()
+	return a.startupUpdateCheckingLocked() || a.stopping || updateInProgress(a.state.AppUpdate.Status) || (a.updateRequiredLocked() && !a.updateDeferred)
 }
 func (a *App) updateGateRequest(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != "POST" {

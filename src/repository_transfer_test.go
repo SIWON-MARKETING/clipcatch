@@ -126,7 +126,7 @@ func TestTransferDiscardsLegacyInstallerCache(t *testing.T) {
 				data, _ = json.Marshal(rel)
 			} else {
 				now := time.Now()
-				data, _ = json.Marshal(activityUpdateCache{Current: appVersion, Checked: now, Next: now.Add(time.Hour), Release: rel, Info: UpdateInfo{Status: "available"}})
+				data, _ = json.Marshal(activityUpdateCache{Current: appVersion, Checked: now, Next: now.Add(automaticUpdateCooldown), Release: rel, Info: UpdateInfo{Status: "available"}})
 			}
 			if err := os.WriteFile(filepath.Join(a.dataDir, cacheName), data, 0600); err != nil {
 				t.Fatal(err)

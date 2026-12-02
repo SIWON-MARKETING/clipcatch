@@ -91,6 +91,10 @@ type ClientState struct {
 	UpdateChecking    bool            `json:"update_checking"`
 	ActiveTasks       int             `json:"active_tasks"`
 	UpdateRequired    bool            `json:"update_required"`
+	UpdateDeferred bool `json:"update_deferred"`
+	UpdateResume bool `json:"update_resume"`
+	UpdateDrafts int `json:"update_drafts"`
+	UpdateUnreported int `json:"update_unreported"`
 	OutputMode        string          `json:"output_mode"`
 	Version           string          `json:"version"`
 	Phase             string          `json:"phase"`
@@ -143,6 +147,9 @@ type App struct {
 	downloaded          map[string]downloadRecord
 	latestRelease       verifiedRelease
 	requireStartupCheck bool
+	updateDeferred bool
+	updateResumeVersion string
+	updateResumeAttempted bool
 	updateCheck         updateCheckState
 	updateHooks         updateCheckHooks
 	redditCookies       []byte
@@ -175,6 +182,7 @@ func newApp(dataDir, saveDir string) *App {
 	a.workspaceClients = make(map[string]workspaceClient)
 	a.loadRequiredUpdate()
 	a.loadActivityUpdateCache()
+	if !isTrialBuild() { a.loadDeferredAppUpdate() }
 	a.initPremiere()
 	a.initQuality()
 	a.initBrowserBridge()
@@ -242,7 +250,10 @@ func (a *App) routes() {
 		state.UpdateNextCheckAt = a.nextActivityCheckLocked().UnixMilli()
 		state.UpdateRequired = a.updateRequiredLocked()
 		state.UpdateChecking = a.startupUpdateCheckingLocked()
-		state.ActiveTasks = len(a.activeRuns)
+		state.ActiveTasks = a.pendingTasksLocked()
+		state.UpdateDeferred = a.updateDeferred
+		state.UpdateResume = a.deferredResumeReadyLocked()
+		state.UpdateDrafts,state.UpdateUnreported = a.updateWorkspaceCountsLocked()
 		if a.latestRelease.Version != "" {
 			state.AppUpdate.Latest = a.latestRelease.Version
 			state.AppUpdate.Notes = a.latestRelease.Notes
@@ -275,6 +286,10 @@ func (a *App) routes() {
 	mux.HandleFunc("POST /api/clear-reddit-cookies", a.clearRedditCookiesHandler)
 	mux.HandleFunc("POST /api/check-app-update", a.checkAppUpdateHandler)
 	mux.HandleFunc("POST /api/install-app-update", a.installAppUpdateHandler)
+	if !isTrialBuild() {
+		mux.HandleFunc("POST /api/update-workspace",a.updateWorkspaceHandler)
+		mux.HandleFunc("POST /api/defer-app-update",a.deferAppUpdateHandler)
+	}
 	mux.HandleFunc("POST /api/open-folder", a.openSaveFolder)
 	a.folderRoutes(mux)
 	mux.HandleFunc("POST /api/stop", a.stopHandler)
