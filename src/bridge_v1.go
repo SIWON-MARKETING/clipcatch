@@ -175,7 +175,12 @@ func (a *App) enqueueBridgeV1(clean, host, key string, spec *segmentSpec) (int, 
 			continue
 		}
 		if a.newWorkBlockedLocked() {
-			return http.StatusConflict, bridgeV1Error{Code: "BLOCKED", Message: "업데이트나 종료가 진행 중이야. 잠시 후 다시 시도해 줘."}
+			message := "업데이트나 종료가 진행 중이야. 잠시 후 다시 시도해 줘."
+			if !a.startupUpdateCheckingLocked() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
+				a.updateRequiredLocked() && !a.updateDeferred {
+				message = "ClipCatch에 새 버전 안내가 떠 있습니다. ClipCatch 화면에서 [지금 업데이트] 또는 [업데이트 후 다시 시작]을 누르거나 [다음 실행 시 업데이트]를 고른 뒤 다시 눌러 주세요."
+			}
+			return http.StatusConflict, bridgeV1Error{Code: "BLOCKED", Message: message}
 		}
 		if a.state.Phase != "ready" {
 			return http.StatusConflict, bridgeV1Error{Code: "NOT_READY", Message: "다운로드 도구 준비가 끝난 뒤 다시 시도해 줘."}
@@ -233,6 +238,16 @@ func (j *Job) recordBridgeFinish() {
 	if j.BridgeKey != "" && terminalJobStatus(j.Status) {
 		j.BridgeFinishedAt = time.Now()
 	}
+}
+
+func (a *App) bridgeResultGraceRemainingLocked() time.Duration {
+	var finished time.Time
+	for _, job := range a.state.Jobs {
+		if job.BridgeFinishedAt.After(finished) {
+			finished = job.BridgeFinishedAt
+		}
+	}
+	return time.Until(finished.Add(bridgeV1ResultGrace))
 }
 
 type bridgeV1JobStatus struct {

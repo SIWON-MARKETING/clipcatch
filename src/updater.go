@@ -237,7 +237,7 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "먼저 프로그램 업데이트를 확인해 주세요.")
 		return
 	}
-	if a.pendingTasksLocked() > 0 {
+	if a.pendingTasksLocked() > 0 || a.bridgeResultGraceRemainingLocked() > 0 {
 		a.mu.Unlock()
 		writeError(w, 409, "진행 중인 작업이 종료된 후 다시 시도해 줘.")
 		return

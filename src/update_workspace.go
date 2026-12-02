@@ -56,7 +56,8 @@ func (a *App) loadDeferredAppUpdate() {
 func (a *App) deferredResumeReadyLocked()bool {
     return !isTrialBuild() && !a.updateDeferred && !a.updateResumeAttempted &&
         a.updateResumeVersion!="" && a.updateRequiredLocked() &&
-        releaseCacheValid(a.latestRelease) && compareSemver(a.latestRelease.Version,a.updateResumeVersion)>=0
+        releaseCacheValid(a.latestRelease) && compareSemver(a.latestRelease.Version,a.updateResumeVersion)>=0 &&
+        a.bridgeResultGraceRemainingLocked() <= 0
 }
 func (a *App) deferAppUpdateHandler(w http.ResponseWriter,r *http.Request) {
     a.mu.Lock();defer a.mu.Unlock()

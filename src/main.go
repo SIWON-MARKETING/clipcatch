@@ -95,6 +95,7 @@ type ClientState struct {
 	UpdateRequired    bool            `json:"update_required"`
 	UpdateDeferred bool `json:"update_deferred"`
 	UpdateResume bool `json:"update_resume"`
+	UpdateBridgeGrace bool `json:"update_bridge_grace,omitempty"`
 	UpdateDrafts int `json:"update_drafts"`
 	UpdateUnreported int `json:"update_unreported"`
 	OutputMode        string          `json:"output_mode"`
@@ -256,6 +257,7 @@ func (a *App) routes() {
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred
 		state.UpdateResume = a.deferredResumeReadyLocked()
+		state.UpdateBridgeGrace = a.bridgeResultGraceRemainingLocked() > 0
 		state.UpdateDrafts,state.UpdateUnreported = a.updateWorkspaceCountsLocked()
 		if a.latestRelease.Version != "" {
 			state.AppUpdate.Latest = a.latestRelease.Version

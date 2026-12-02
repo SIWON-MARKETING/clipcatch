@@ -31,7 +31,7 @@
    return !!(v&&(String(v.body||'').trim()||v.start!=='00:00:00'||v.end!=='00:00:30'||v.advanced||v.size!==76||String(v.color||'').toLowerCase()!=='#ffffff'||v.position!=='auto'||v.gaussianBlur));
   }catch{return true;}
  }
- function busy(st){return Number(st?.active_tasks||0)>0||(st?.jobs||[]).some(j=>['queued','downloading'].includes(j.status));}
+ function busy(st){return !!st?.update_bridge_grace||Number(st?.active_tasks||0)>0||(st?.jobs||[]).some(j=>['queued','downloading'].includes(j.status));}
  function syncDraft(force=false){
   if(lastState?.channel==='test'||!window.clipcatchWorkspaceID||!window.clipcatchWorkspaceReady)return Promise.resolve();
   const draft=hasDraft();

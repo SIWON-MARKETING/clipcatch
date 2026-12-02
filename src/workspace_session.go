@@ -129,13 +129,7 @@ func (a *App) closeIdleWorkspace(serial uint64) {
 		a.mu.Unlock()
 		return
 	}
-	var graceUntil time.Time
-	for _, job := range a.state.Jobs {
-		if job.BridgeFinishedAt.After(graceUntil) {
-			graceUntil = job.BridgeFinishedAt
-		}
-	}
-	if remaining := time.Until(graceUntil.Add(bridgeV1ResultGrace)); remaining > 0 {
+	if remaining := a.bridgeResultGraceRemainingLocked(); remaining > 0 {
 		a.armWorkspaceIdleLocked(remaining)
 		a.mu.Unlock()
 		return

@@ -1008,11 +1008,35 @@ func TestBridgeV1StableUpdateGate(t *testing.T) {
 
 	a.requireStartupCheck = true
 	a.state.AppUpdate.Status = "checking"
-	bridgeError(t, admit(a), 409, "BLOCKED")
+	wait := admit(a)
+	bridgeError(t, wait, 409, "BLOCKED")
+	if !strings.Contains(wait.Body.String(), "잠시 후 다시 시도해 줘.") {
+		t.Errorf("startup check should ask the user to wait: %s", wait.Body.String())
+	}
 	a.requireStartupCheck = false
 	a.latestRelease = discoveryRelease(t, "99.0.0")
 	a.state.AppUpdate = UpdateInfo{Status: "available", Latest: "99.0.0"}
-	bridgeError(t, admit(a), 409, "BLOCKED")
+	choice := admit(a)
+	bridgeError(t, choice, 409, "BLOCKED")
+	const choiceMessage = "ClipCatch에 새 버전 안내가 떠 있습니다. ClipCatch 화면에서 [지금 업데이트] 또는 [업데이트 후 다시 시작]을 누르거나 [다음 실행 시 업데이트]를 고른 뒤 다시 눌러 주세요."
+	var rejection bridgeV1Error
+	if err := json.Unmarshal(choice.Body.Bytes(), &rejection); err != nil || rejection.Message != choiceMessage {
+		t.Errorf("update choice instructions: %s", choice.Body.String())
+	}
+	status := bridgeRequest(a, "GET", bridgeV1StatusPath, "")
+	var readiness struct {
+		Ready bool `json:"ready"`
+	}
+	if err := json.Unmarshal(status.Body.Bytes(), &readiness); status.Code != 200 || err != nil || !readiness.Ready {
+		t.Errorf("update choice should not hide tool readiness: %d %s", status.Code, status.Body.String())
+	}
+	a.state.AppUpdate.Status = "installing"
+	wait = admit(a)
+	bridgeError(t, wait, 409, "BLOCKED")
+	if !strings.Contains(wait.Body.String(), "잠시 후 다시 시도해 줘.") {
+		t.Errorf("active installation should ask the user to wait: %s", wait.Body.String())
+	}
+	a.state.AppUpdate.Status = "available"
 
 	if w := bridgeLocalPost(a, "/api/defer-app-update", "{}"); w.Code != 200 {
 		t.Fatalf("same-process deferral: %d %s", w.Code, w.Body.String())
@@ -1048,4 +1072,66 @@ func TestBridgeV1StableUpdateGate(t *testing.T) {
 		t.Fatal("reserved release must resume on a new process")
 	}
 	bridgeError(t, admit(reopened), 409, "BLOCKED")
+}
+
+func TestBridgeV1ReservedUpdateWaitsForResultGrace(t *testing.T) {
+	a := bridgeTestApp(t)
+	a.workspaceCloseDelay = time.Hour
+	// A saved reservation may become actionable only after a job is admitted,
+	// such as when the first release check in a new process fails.
+	a.updateResumeVersion = "99.0.0"
+	id := bridgeAccept(t, bridgeRequest(a, "POST", bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, ""))).ID
+	a.latestRelease = discoveryRelease(t, a.updateResumeVersion)
+	a.state.AppUpdate = UpdateInfo{Status: "available", Latest: a.updateResumeVersion}
+	a.completeSegmentOutput(context.Background(), a.getJob(id), filepath.Join(a.saveDir, "done.mp4"))
+	finished := a.getJob(id).BridgeFinishedAt
+	if finished.IsZero() {
+		t.Fatal("Bridge completion did not record a result timestamp")
+	}
+
+	checkState := func(grace bool) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		a.serveHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:8765/api/state", nil))
+		var state struct {
+			ClientState
+			BridgeGrace bool `json:"update_bridge_grace"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &state); w.Code != 200 || err != nil {
+			t.Fatalf("workspace state: %d %s", w.Code, w.Body.String())
+		}
+		if state.ActiveTasks != 0 || state.UpdateResume == grace || state.BridgeGrace != grace {
+			t.Errorf("grace=%t: active tasks=%d, resume offered=%t, update wait=%t",
+				grace, state.ActiveTasks, state.UpdateResume, state.BridgeGrace)
+		}
+	}
+	checkState(true)
+	if w := bridgeRequest(a, "GET", bridgeV1StatusPath+"?ids="+id, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "done.mp4") {
+		t.Errorf("bridge result unavailable during grace: %d %s", w.Code, w.Body.String())
+	}
+	if !a.getJob(id).BridgeFinishedAt.Equal(finished) {
+		t.Error("status polling extended the result grace")
+	}
+
+	checkInstall := func(message string) {
+		t.Helper()
+		for _, request := range []string{"{}", `{"auto_resume":true}`} {
+			w := bridgeLocalPost(a, "/api/install-app-update", request)
+			if w.Code != 409 || !strings.Contains(w.Body.String(), message) {
+				t.Errorf("install %s: want 409 with %q, got %d %s", request, message, w.Code, w.Body.String())
+			}
+		}
+	}
+	if runtime.GOOS == "windows" {
+		checkInstall("진행 중인 작업이 종료된 후 다시 시도해 줘.")
+	}
+	a.mu.Lock()
+	a.state.Jobs[0].BridgeFinishedAt = time.Now().Add(-91 * time.Second)
+	a.mu.Unlock()
+	checkState(false)
+	if runtime.GOOS == "windows" {
+		// The test binary is not installed. Reaching this check means the regular
+		// install request and the saved reservation passed the work/workspace gates.
+		checkInstall("설치 폴더의 ClipCatch를 실행해 주세요.")
+	}
 }
