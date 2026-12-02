@@ -431,7 +431,7 @@
       const more=$('historyMore');
       more.classList.toggle('hidden',older.length===0);
       toText($('historyCount'),'전체 '+jobs.length+'개');
-      const failCount=jobs.filter(j=>j.status==='error').length;
+      const failCount=jobs.filter(j=>j.status==='error'&&!j.bridge_key).length;
       $('retryFailed').classList.toggle('hidden',failCount===0);
       $('retryFailed').disabled=failCount===0;
       toText($('retryFailed'),'실패 '+failCount+'개 다시 시도');

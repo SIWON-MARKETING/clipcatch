@@ -4,6 +4,7 @@ import (
     "errors"
     "os"
     "path/filepath"
+    "strings"
 )
 
 // Segment-only source files are downloaded under the app data directory.
@@ -49,11 +50,56 @@ func (a *App) prepareSegmentWorkspace(j *Job) error {
 
 func (a *App) cleanupSegmentWorkspace(j *Job) error {
     if !a.isSegmentWorkspace(j) { return errors.New("segment directory ownership not verified") }
+    if j.BridgeKey != "" {
+        dir, err := filepath.Abs(j.DownloadDir)
+        if err != nil { return err }
+        actualDir, err := filepath.EvalSymlinks(dir)
+        if err != nil { return err }
+        if a.segmentContainsSavedFiles(dir, actualDir) {
+            return errors.New("bridge workspace contains the configured save directory")
+        }
+    }
     if err := os.RemoveAll(j.DownloadDir); err != nil { return err }
-    a.mutateJob(j.ID, func(st *Job) {
+    clear := func(st *Job) {
         st.DownloadDir = ""
         st.OriginalFile = ""
         st.Media = nil
-    })
+    }
+    if j.BridgeKey == "" {
+        a.mutateJob(j.ID, clear)
+        return nil
+    }
+    a.mu.Lock()
+    defer a.mu.Unlock()
+    for _, st := range a.state.Jobs {
+        if st.ID != j.ID || st.DownloadDir != j.DownloadDir {
+            continue
+        }
+        clear(st)
+        if st.Status != "done" {
+            st.File = ""
+        }
+        break
+    }
     return nil
+}
+
+func (a *App) segmentContainsSavedFiles(dir, actualDir string) bool {
+	save, err := filepath.Abs(a.saveDir)
+	if err != nil {
+		return true
+	}
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return true
+	}
+	inside := func(dir, save string) bool {
+		rel, err := filepath.Rel(dir, save)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if inside(absolute, save) {
+		return true
+	}
+	actualSave, err := filepath.EvalSymlinks(save)
+	return err == nil && inside(actualDir, actualSave)
 }

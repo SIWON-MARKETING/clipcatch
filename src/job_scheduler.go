@@ -4,15 +4,17 @@ import (
 	"context"
 	"os/exec"
 	"sync"
+	"time"
 )
 
 const downloadWorkers = 2
 const qualityWorkers = 1
 
 type jobExecution struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	cmd    *exec.Cmd
+	ctx        context.Context
+	cancel     context.CancelFunc
+	cmd        *exec.Cmd
+	bridgeDone <-chan struct{}
 }
 
 // Task lanes are bounded: two downloads/preparations and one AI worker.
@@ -114,8 +116,12 @@ func (a *App) stopWork() {
 			a.updateCheck.cancel()
 		}
 		cancels := make([]context.CancelFunc, 0, len(a.activeRuns))
+		var bridgeDone []<-chan struct{}
 		for _, run := range a.activeRuns {
 			cancels = append(cancels, run.cancel)
+			if run.bridgeDone != nil {
+				bridgeDone = append(bridgeDone, run.bridgeDone)
+			}
 		}
 		for _, j := range a.state.Jobs {
 			if j.Status == "queued" || j.Status == "downloading" {
@@ -127,6 +133,19 @@ func (a *App) stopWork() {
 		a.mu.Unlock()
 		for _, cancel := range cancels {
 			cancel()
+		}
+		if len(bridgeDone) > 0 {
+			// Temporary cleanup must not keep the app open.
+			timer := time.NewTimer(100 * time.Millisecond)
+			defer timer.Stop()
+		waitForBridge:
+			for _, done := range bridgeDone {
+				select {
+				case <-done:
+				case <-timer.C:
+					break waitForBridge
+				}
+			}
 		}
 		a.saveHistory()
 	})

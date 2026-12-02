@@ -114,7 +114,6 @@ func (a *App) workspaceOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	a.requestActivityUpdateCheck()
 	a.mu.Lock()
-	a.cancelWorkspaceIdleLocked()
 	now := time.Now()
 	id := ""
 	var newest time.Time
@@ -154,7 +153,9 @@ func (a *App) workspaceOpen(w http.ResponseWriter, r *http.Request) {
 			a.workspaceOpening = now
 		}
 	}
-	if len(a.workspaceStreams) == 0 && a.workspaceWasOpened {
+	if len(a.workspaceStreams) > 0 {
+		a.cancelWorkspaceIdleLocked()
+	} else if a.workspaceWasOpened || a.workspaceIdleTimer != nil {
 		a.armWorkspaceIdleLocked(a.workspaceGrace())
 	}
 	a.mu.Unlock()

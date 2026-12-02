@@ -6,4 +6,4 @@ import "os/exec"
 
 func hideProcessWindow(cmd *exec.Cmd) {}
 
-func configureProcessCancellation(cmd *exec.Cmd) {}
+func configureProcessCancellation(cmd *exec.Cmd, shutdown <-chan struct{}) {}
