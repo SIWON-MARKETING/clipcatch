@@ -45,8 +45,11 @@ func (a *App) loadDeferredAppUpdate() {
     version:=strings.TrimSpace(string(data))
     if _,err=parseSemver(version);err!=nil{return}
     if compareSemver(version,appVersion)<=0 {
-        // The new process is already the requested or a newer release.
-        _=os.Remove(a.deferredUpdatePath());return
+        // Do not retry the already-current version. Keep the marker until
+        // a verified receipt proves that the installed candidate booted.
+        receipt:=readUpdateReceipt(a.dataDir)
+        if receipt!=nil&&receipt.Status=="verified"&&compareSemver(receipt.Version,version)>=0 {_=os.Remove(a.deferredUpdatePath())}
+        return
     }
     a.updateResumeVersion=version
 }

@@ -168,9 +168,10 @@ with sync_playwright() as p:
     api.release_available = True
     with page.expect_request(check_request):
         page.evaluate("() => window.dispatchEvent(new Event('focus'))")
-    expect(page.locator("#requiredUpdateDialog")).to_be_visible()
-    expect(page.locator("#requiredUpdateInstall")).to_be_disabled()
-    expect(page.locator(".update-wall .live-job")).to_contain_text("진행 중 영상")
+    expect(page.locator("#requiredUpdateDialog")).not_to_be_visible()
+    expect(page.locator("#activeUpdateNotice")).to_be_visible()
+    expect(page.locator("#activeUpdateNow")).to_be_disabled()
+    expect(page.locator("#activeUpdateLater")).to_be_enabled()
     api.state["jobs"] = []
     api.state["active_tasks"] = 0
     expect(page.locator("#requiredUpdateInstall")).to_be_enabled()

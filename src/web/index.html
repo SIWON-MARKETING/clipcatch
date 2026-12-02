@@ -334,6 +334,7 @@
       catch(err){updateRequestError='업데이트 확인 실패: '+err.message;showUpdateFeedback(updateRequestError,'error');$('checkAppUpdate').disabled=false;}
     });
     async function installAppUpdate(){
+      if(window.clipcatchRequestUpdateInstall){await window.clipcatchRequestUpdateInstall();return;}
       if(!confirm('ClipCatch 새 버전을 설치하고 다시 실행할까?'))return;
       updateMode='program';updateRequestError='';$('installAppUpdate').disabled=true;$('installAppUpdateFooter').disabled=true;
       showUpdateFeedback('새 버전 설치를 요청하는 중...', 'working');
