@@ -55,6 +55,312 @@ jobs:
           path: release-evidence/
           retention-days: 30
 
+  segment-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare section media and browser fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y ffmpeg fonts-dejavu-core
+          python -m pip install playwright==1.55.0 yt-dlp==2026.11.23
+          python -m playwright install --with-deps chromium
+          mkdir -p release-evidence
+      - name: Actual section and carousel media
+        working-directory: src
+        env:
+          CLIPCATCH_SEGMENT_MEDIA_TEST: '1'
+          CLIPCATCH_PREVIEW_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -timeout=4m -run '^Test(SegmentFFmpegLocalCarouselEndToEnd|SegmentFFmpegLocalClipHasPlayableSound|SegmentFFmpegCompatibleCopyPreservesFrames)    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+      - name: Original icon and browser test tools
+        shell: pwsh
+        run: |
+          python -m pip install Pillow==11.3.0 playwright==1.55.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version=(Get-Content VERSION -Raw).Trim()
+          python tools/windows_resources.py --version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify bundled runtime and previous stable executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/quality_bundle dist release-evidence previous
+          curl --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip -o src/quality_bundle/windows.zip
+          echo 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d  src/quality_bundle/windows.zip' | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' https://github.com/SIWON-MARKETING/clipcatch/releases/download/v1.9.5/ClipCatch.exe -o previous/ClipCatch-1.9.5.exe
+          echo 'df331d554c62bdc544406f63460153c0daae02aa188de2c0a049b2a6c4baa3a5  previous/ClipCatch-1.9.5.exe' | sha256sum -c -
+      - name: Windows unit, installer and rollback regression
+        working-directory: src
+        shell: pwsh
+        env:
+          CLIPCATCH_BUILD_ID_TEST: '1'
+        run: |
+          go test -tags bundled_ai -count=1 -timeout=8m -v ./... 2>&1 | Tee-Object ../release-evidence/windows-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet -tags bundled_ai ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Browser and extension regression
+        shell: pwsh
+        env:
+          CLIPCATCH_QA_OUTPUT: release-evidence
+        run: |
+          python tests/workspace_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/batch_workspace_offline.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/update_dialog.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/auto_update_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/browser-core.test.mjs tests/feed-core.test.mjs tests/feed-worker.test.mjs tests/transfer-state.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build stable executable and verify actual 1.9.5 upgrade
+        shell: pwsh
+        run: |
+          $version=(Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid stable version' }
+          $env:CGO_ENABLED='0'
+          Push-Location src
+          go build -tags bundled_ai -trimpath "-ldflags=-s -w -H windowsgui -X main.appVersion=$version -X main.appChannel=stable" -o ../dist/ClipCatch.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python tests/windows_release196.py dist/ClipCatch.exe previous/ClipCatch-1.9.5.exe release-evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item release-evidence/candidate-build-info.json dist/build-info.json
+          $v=(Get-Item dist/ClipCatch.exe).VersionInfo
+          if ($v.ProductName -ne 'ClipCatch' -or $v.FileDescription -ne 'ClipCatch' -or $v.FileVersion -ne $version) { throw 'Windows metadata mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon=[System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path dist/ClipCatch.exe).Path)
+          if ($null -eq $icon) { throw 'Missing icon' }
+          $bitmap=$icon.ToBitmap(); $bitmap.Save((Join-Path $pwd 'release-evidence/windows-icon.png')); $bitmap.Dispose(); $icon.Dispose()
+          $hash=(Get-FileHash dist/ClipCatch.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ClipCatch.exe" | Out-File dist/SHA256SUMS -Encoding ascii
+      - name: Native production section rendering and font discovery
+        shell: pwsh
+        run: |
+          $version=(Get-Content VERSION -Raw).Trim()
+          python tools/qa/stable_segment_windows.py dist/ClipCatch.exe . release-evidence/native-segment $version "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipCatch-verified-stable
+          path: dist/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClipCatch-release-windows-evidence
+          path: release-evidence/
+          retention-days: 30
+
+  publish:
+    needs: [media-regression, windows-build, segment-regression]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipCatch-verified-stable
+          path: dist
+      - name: Publish only the verified stable build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n ' < VERSION)"
+          TAG="v${VERSION}"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('dist/build-info.json').read_text())
+          assert d['app']=='clipcatch' and d['channel']=='stable' and d['version']==Path('VERSION').read_text().strip(),d
+          PY
+          (cd dist && sha256sum -c SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 1; fi
+          NOTES="docs/releases/${TAG}.md"
+          test -s "$NOTES"
+          gh release create "$TAG" dist/ClipCatch.exe dist/SHA256SUMS dist/build-info.json --target "$GITHUB_SHA" --title "ClipCatch $TAG" --draft --notes-file "$NOTES"
+          gh release edit "$TAG" --draft=false --latest
+ . | tee ../release-evidence/section-media.log
+      - name: Section editor and update workspace regression
+        env:
+          CLIPCATCH_QA_OUTPUT: release-evidence
+        run: |
+          node --test tests/inline-download-ui.test.mjs tests/multisite_video_test.mjs
+          python tests/segment-stable-browser.py
+          python tests/stable-update-workspace.py
+      - name: Public National Assembly section must pass before production
+        working-directory: src
+        env:
+          CLIPCATCH_SEGMENT_LIVE_TEST: '1'
+        run: |
+          set -euo pipefail
+          go test -run '^TestStableAssemblyLiveTrim    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+      - name: Original icon and browser test tools
+        shell: pwsh
+        run: |
+          python -m pip install Pillow==11.3.0 playwright==1.55.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version=(Get-Content VERSION -Raw).Trim()
+          python tools/windows_resources.py --version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify bundled runtime and previous stable executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/quality_bundle dist release-evidence previous
+          curl --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip -o src/quality_bundle/windows.zip
+          echo 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d  src/quality_bundle/windows.zip' | sha256sum -c -
+          curl --fail --location --retry 2 --max-time 120 --proto '=https' --proto-redir '=https' https://github.com/SIWON-MARKETING/clipcatch/releases/download/v1.9.5/ClipCatch.exe -o previous/ClipCatch-1.9.5.exe
+          echo 'df331d554c62bdc544406f63460153c0daae02aa188de2c0a049b2a6c4baa3a5  previous/ClipCatch-1.9.5.exe' | sha256sum -c -
+      - name: Windows unit, installer and rollback regression
+        working-directory: src
+        shell: pwsh
+        env:
+          CLIPCATCH_BUILD_ID_TEST: '1'
+        run: |
+          go test -tags bundled_ai -count=1 -timeout=8m -v ./... 2>&1 | Tee-Object ../release-evidence/windows-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet -tags bundled_ai ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Browser and extension regression
+        shell: pwsh
+        env:
+          CLIPCATCH_QA_OUTPUT: release-evidence
+        run: |
+          python tests/workspace_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/batch_workspace_offline.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/update_dialog.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/auto_update_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/browser-core.test.mjs tests/feed-core.test.mjs tests/feed-worker.test.mjs tests/transfer-state.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build stable executable and verify actual 1.9.5 upgrade
+        shell: pwsh
+        run: |
+          $version=(Get-Content VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid stable version' }
+          $env:CGO_ENABLED='0'
+          Push-Location src
+          go build -tags bundled_ai -trimpath "-ldflags=-s -w -H windowsgui -X main.appVersion=$version -X main.appChannel=stable" -o ../dist/ClipCatch.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          python tests/windows_release196.py dist/ClipCatch.exe previous/ClipCatch-1.9.5.exe release-evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item release-evidence/candidate-build-info.json dist/build-info.json
+          $v=(Get-Item dist/ClipCatch.exe).VersionInfo
+          if ($v.ProductName -ne 'ClipCatch' -or $v.FileDescription -ne 'ClipCatch' -or $v.FileVersion -ne $version) { throw 'Windows metadata mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon=[System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path dist/ClipCatch.exe).Path)
+          if ($null -eq $icon) { throw 'Missing icon' }
+          $bitmap=$icon.ToBitmap(); $bitmap.Save((Join-Path $pwd 'release-evidence/windows-icon.png')); $bitmap.Dispose(); $icon.Dispose()
+          $hash=(Get-FileHash dist/ClipCatch.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ClipCatch.exe" | Out-File dist/SHA256SUMS -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipCatch-verified-stable
+          path: dist/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClipCatch-release-windows-evidence
+          path: release-evidence/
+          retention-days: 30
+
+  publish:
+    needs: [media-regression, windows-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipCatch-verified-stable
+          path: dist
+      - name: Publish only the verified stable build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n ' < VERSION)"
+          TAG="v${VERSION}"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('dist/build-info.json').read_text())
+          assert d['app']=='clipcatch' and d['channel']=='stable' and d['version']==Path('VERSION').read_text().strip(),d
+          PY
+          (cd dist && sha256sum -c SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 1; fi
+          NOTES="docs/releases/${TAG}.md"
+          test -s "$NOTES"
+          gh release create "$TAG" dist/ClipCatch.exe dist/SHA256SUMS dist/build-info.json --target "$GITHUB_SHA" --title "ClipCatch $TAG" --draft --notes-file "$NOTES"
+          gh release edit "$TAG" --draft=false --latest
+ -count=1 -v -timeout=3m . | tee ../release-evidence/assembly-section.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClipCatch-release-section-evidence
+          path: release-evidence/
+          retention-days: 30
+
   windows-build:
     runs-on: windows-latest
     timeout-minutes: 20
