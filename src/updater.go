@@ -219,6 +219,14 @@ func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
+	var request appUpdateInstallRequest
+	if !isTrialBuild() {
+		r.Body = http.MaxBytesReader(w,r.Body,2048)
+		dec:=json.NewDecoder(r.Body);dec.DisallowUnknownFields()
+		if err:=dec.Decode(&request);err!=nil && err!=io.EOF {
+			writeError(w,400,"업데이트 설치 요청을 확인해 줘.");return
+		}
+	}
 	if runtime.GOOS != "windows" {
 		writeError(w, 400, "Windows에서만 설치할 수 있습니다.")
 		return
@@ -229,10 +237,15 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "먼저 프로그램 업데이트를 확인해 주세요.")
 		return
 	}
-	if len(a.activeRuns) > 0 {
+	if a.pendingTasksLocked() > 0 {
 		a.mu.Unlock()
 		writeError(w, 409, "진행 중인 작업이 종료된 후 다시 시도해 줘.")
 		return
+	}
+	if !isTrialBuild() {
+		if err:=a.validateUpdateInstallWorkspaceLocked(request);err!=nil {
+			a.mu.Unlock();writeError(w,409,err.Error());return
+		}
 	}
 	if a.premiereSelecting {
 		a.mu.Unlock()
@@ -266,6 +279,7 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	release := a.latestRelease
+	if request.AutoResume { a.updateResumeAttempted=true }
 	a.claimAppUpdateInstallLocked(release)
 	a.mu.Unlock()
 	go a.downloadAndInstall(release, target)

@@ -17,7 +17,8 @@ with sync_playwright() as p:
     expect(page.locator('#updateReleaseNotes')).to_contain_text('<img src=x')
     expect(page.locator('#updateReleaseNotes img')).to_have_count(0)
     page.keyboard.press('Escape');expect(page.locator('#requiredUpdateDialog')).to_be_visible()
-    st['active_tasks']=1;page.evaluate('(st)=>render(st)',st);expect(page.locator('#requiredUpdateInstall')).to_be_disabled()
+    st['active_tasks']=1;page.evaluate('(st)=>render(st)',st)
+    expect(page.locator('#requiredUpdateDialog')).not_to_be_visible();expect(page.locator('#activeUpdateNotice')).to_be_visible();expect(page.locator('#activeUpdateNow')).to_be_disabled();expect(page.locator('#activeUpdateLater')).to_be_enabled()
     st['active_tasks']=0;st['app_update']['status']='error';st['app_update']['detail']='Network unavailable';page.evaluate('(st)=>render(st)',st)
     expect(page.locator('#requiredUpdateDialog')).to_be_visible();expect(page.locator('#requiredUpdateInstall')).to_be_enabled()
     for unsafe in (

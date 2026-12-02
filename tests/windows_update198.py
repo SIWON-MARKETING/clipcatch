@@ -11,6 +11,7 @@ old_version=sys.argv[3] if len(sys.argv)>3 else '1.9.7'
 hashes={'1.9.9':'68c61e89bac6ac465822cb7521b9821d49bffcdcc346c88c43cef183a323fc58','1.9.7':'c59d40e27bc508e672a546371982e6ddb2a3733c46dca67b037cd6755d0fe843','1.9.8':'8477eaa0350d6efd0531a3d0e9dd9b524aa9f5cefd0c0e044927de997e571f40'}
 hashes['2.0.0']='dd7a433e07d8ec3ac2b1eb4ef1917b3c427263b01210a949e68995880399b996'
 old=root/'old.exe';url=f'https://github.com/SIWON-MARKETING/clipcatch/releases/download/v{old_version}/ClipCatch.exe'
+hashes['2.0.1']='58d2bc37a1faab688b0bb05e8a03ea20dd2052c7af48e9a6e58c783438ae0098'
 expected=hashes[old_version]
 for attempt in range(3):
  try:

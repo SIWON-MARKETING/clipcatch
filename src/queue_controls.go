@@ -145,7 +145,7 @@ func (a *App) saveHistory() {
 		a.downloaded = make(map[string]downloadRecord)
 	}
 	for _, j := range a.state.Jobs {
-		if j.Task != "convert" && j.Task != "quality" && j.Task != "quality-engine" && j.Status == "done" && nonempty(j.File) {
+		if j.Segment == nil && j.Task != "convert" && j.Task != "quality" && j.Task != "quality-engine" && j.Status == "done" && nonempty(j.File) {
 			key := downloadJobKey(j)
 			if r, exists := a.downloaded[key]; !exists || r.Time <= j.Time {
 				a.downloaded[key] = downloadRecord{File: j.File, Files: completedPostFiles(j), Title: j.Title, Time: j.Time, Stamp: time.Now().Unix()}
@@ -266,6 +266,7 @@ func (a *App) retryFailedHandler(w http.ResponseWriter, r *http.Request) {
 		j.Status, j.Percent, j.Detail = "queued", 0, "실패한 영상 다시 시도 대기 중"
 		j.Speed, j.ETA, j.File = "", "", ""
 		j.AuthRequired = false
+		if j.Segment != nil { j.SegmentFallback=false; j.DownloadDir=""; j.OriginalFile=""; j.Media=nil; j.StartedAt=0; j.DurationSeconds=0 }
 		j.Time = time.Now().Format("2006-01-02 15:04")
 		queued = append(queued, j.ID)
 	}

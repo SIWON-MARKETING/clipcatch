@@ -120,6 +120,7 @@ func requestedDownloadKey(raw string) string {
 }
 func cloneDownloadJob(j *Job) Job {
 	cp := *j
+	if j.Segment != nil { seg:=*j.Segment; if seg.ViewX!=nil {v:=*seg.ViewX;seg.ViewX=&v}; if seg.ViewY!=nil {v:=*seg.ViewY;seg.ViewY=&v}; cp.Segment=&seg }
 	if j.Quality != nil {
 		q := *j.Quality
 		cp.Quality = &q

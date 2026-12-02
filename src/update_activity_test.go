@@ -28,7 +28,7 @@ func TestActivityCooldownSurvivesRestartAndManualCheckStillWorks(t *testing.T) {
 	if calls != 1 || b.requireStartupCheck || b.state.AppUpdate.Status != "current" {
 		t.Fatal("restart ignored freshness", calls, b.state.AppUpdate)
 	}
-	for _, elapsed := range []time.Duration{time.Minute, 59 * time.Minute} {
+	for _, elapsed := range []time.Duration{time.Minute, 14 * time.Minute} {
 		now = time.Now().Add(elapsed)
 		if c, _ := b.beginAppUpdateCheck(true, false); c != nil {
 			t.Fatal("too early", elapsed)
@@ -48,7 +48,7 @@ func TestActivityCacheDoesNotTrustOtherBuildOrInstaller(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			a := discoveryApp(t)
 			now := time.Now()
-			c := activityUpdateCache{Current: appVersion, Checked: now, Next: now.Add(time.Hour), Release: discoveryRelease(t, appVersion), Info: UpdateInfo{Status: "current"}}
+			c := activityUpdateCache{Current: appVersion, Checked: now, Next: now.Add(automaticUpdateCooldown), Release: discoveryRelease(t, appVersion), Info: UpdateInfo{Status: "current"}}
 			switch change {
 			case "version":
 				c.Current = "0.0.1"

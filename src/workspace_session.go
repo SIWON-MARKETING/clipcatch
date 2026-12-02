@@ -12,6 +12,8 @@ const workspaceCloseGrace = 15 * time.Second
 type workspaceStream struct {
 	open     chan struct{}
 	replaced chan struct{}
+	updateDraft bool
+	updateReported bool
 }
 
 // One idle local connection per page replaces browser heartbeat polling.

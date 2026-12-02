@@ -222,7 +222,7 @@ func TestAutomaticDiscoveryDeduplicatesEventsAndManualChecks(t *testing.T) {
 	}
 }
 
-func TestForegroundDiscoveryWaitsOneHourThenNeedsActivity(t *testing.T) {
+func TestForegroundDiscoveryWaitsFifteenMinutesThenNeedsActivity(t *testing.T) {
 	a := discoveryApp(t)
 	current, next := discoveryRelease(t, appVersion), discoveryRelease(t, "9.9.1")
 	hint := discoveryHint(t, next.Version)
@@ -243,10 +243,10 @@ func TestForegroundDiscoveryWaitsOneHourThenNeedsActivity(t *testing.T) {
 	// Repeated page events immediately after startup still share its result.
 	now = started.Add(30 * time.Second)
 	if check, reason := a.beginAppUpdateCheck(true, false); check != nil || reason != "throttled" {
-		t.Fatal("page event bypassed one-hour freshness guard", reason)
+		t.Fatal("page event bypassed fifteen-minute freshness guard", reason)
 	}
-	// Only activity after one hour checks again; elapsed time alone does nothing.
-	now = started.Add(time.Hour)
+	// Only activity after fifteen minutes checks again; elapsed time alone does nothing.
+	now = started.Add(automaticUpdateCooldown)
 	runDiscovery(t, a)
 	if probes != 1 || fetches != 2 || a.latestRelease != next || a.state.AppUpdate.Status != "available" || !a.updateRequiredLocked() {
 		t.Fatal("foreground discovery failed after cooldown", probes, fetches, a.state.AppUpdate)
@@ -336,7 +336,7 @@ func TestAutomaticDiscoveryOfflineBackoffAndRecovery(t *testing.T) {
 		start := a.updateHooks.now()
 		runDiscovery(t, a)
 		delay := a.updateCheck.nextAutomatic.Sub(start)
-		if delay != time.Hour {
+		if delay != automaticUpdateCooldown {
 			t.Fatal("unbounded cooldown", delay)
 		}
 		if check, reason := a.beginAppUpdateCheck(true, false); check != nil || reason != "throttled" {
@@ -388,7 +388,7 @@ func TestAutomaticDiscoveryRetriesAPIAndCDNLagWithoutTrustingHint(t *testing.T) 
 		if a.state.AppUpdate.Status != "current" || a.updateRequiredLocked() || a.latestRelease != known {
 			t.Fatal("hint trusted before full validation")
 		}
-		if delay := a.updateCheck.nextAutomatic.Sub(start); delay != time.Hour {
+		if delay := a.updateCheck.nextAutomatic.Sub(start); delay != automaticUpdateCooldown {
 			t.Fatal("API failure/lag not cooled down", delay)
 		}
 		if w := discoveryRequest(a, `{"automatic":true}`); !strings.Contains(w.Body.String(), "skipped") {

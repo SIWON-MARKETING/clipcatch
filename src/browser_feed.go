@@ -13,6 +13,7 @@ func selectedRedditKey(page, media string) string {
 	return canonicalJobKey(page) + "|reddit-media:" + media
 }
 func downloadJobKey(j *Job) string {
+	if j.Segment != nil { return "segment:" + j.ID }
 	if j.Task == "quality" || j.Task == "quality-engine" {
 		return j.Task + ":" + j.ID
 	}
