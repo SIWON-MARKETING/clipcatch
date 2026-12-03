@@ -32,6 +32,14 @@ with sync_playwright() as pw:
     page.add_script_tag(content=source)
     page.evaluate('render({...available,update_startup_install:true})')
     page.locator('#requiredUpdateDialog').wait_for(state='visible')
+    # An expired wait returns to the normal reservation notice.
+    page.evaluate('render({...available,update_deferred:true,update_unreported:1})')
+    notice=page.locator('#activeUpdateNotice')
+    assert notice.is_visible() and not page.locator('#requiredUpdateDialog').is_visible()
+    assert page.locator('#activeUpdateNow').is_disabled()
+    page.evaluate('render({...available,update_deferred:true})')
+    assert page.locator('#activeUpdateNow').is_enabled()
+    assert page.evaluate("calls.every(x=>x.path!=='/api/install-app-update')")
     page.evaluate('render(current)')
     page.locator('#urlInput').fill('https://example.com/video')
     page.evaluate('render(available)')
@@ -40,7 +48,6 @@ with sync_playwright() as pw:
     page.locator('#activeUpdateLater').click()
     page.wait_for_function("calls.filter(x=>x.path==='/api/defer-app-update').length===1")
     page.evaluate('render({...available,update_deferred:true})')
-    notice=page.locator('#activeUpdateNotice')
     assert notice.is_visible() and '다음에 켤 때 자동으로 업데이트돼요' in notice.inner_text()
     failures=[]
     if notice.locator('button:visible').count() != 2:
@@ -85,9 +92,11 @@ with sync_playwright() as pw:
         "workspace_id": "a"*32, "confirm_drafts": False, "auto_resume": True
     }
     assert page.evaluate("confirmations") == 0
-    page.evaluate("""const wasBusy={...available,update_startup_install:true,update_resume:true,update_unreported:1};
-                     render(wasBusy); pauseInstall=false; rejectInstall(new Error('409: 아직 보고되지 않은 작업창'));""")
+    # The other workspace reports before the next poll. No blocked state renders.
+    page.evaluate("""pauseInstall=false;
+                     rejectInstall(Object.assign(new Error('아직 보고되지 않은 작업창'),{status:409}));""")
     page.wait_for_function("!document.querySelector('.wrap').inert")
+    assert page.evaluate("calls.filter(x=>x.path==='/api/install-app-update').length") == 1
     page.evaluate('render({...available,update_startup_install:true,update_resume:true})')
     try:
         page.wait_for_function("calls.filter(x=>x.path==='/api/install-app-update').length===2",timeout=1200)

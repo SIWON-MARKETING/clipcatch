@@ -61,7 +61,10 @@
    await post('/api/install-app-update',{workspace_id:window.clipcatchWorkspaceID||'',confirm_drafts:!!dirty,auto_resume:!!auto});
    awaitingInstallState=!!lockWorkspace;
    await poll();
-  }catch(e){localError=e.message||'업데이트 설치에 실패했어.';if(auto)await poll();}
+  }catch(e){
+   if(auto&&e.status===409)resumeRequested=false;
+   else{localError=e.message||'업데이트 설치에 실패했어.';if(auto)await poll();}
+  }
   finally{request=false;if(lockWorkspace&&!awaitingInstallState)workspace.inert=false;if(lastState)draw(lastState);}
  }
  window.clipcatchRequestUpdateInstall=()=>requestInstall(false);
@@ -83,7 +86,7 @@
  };
  retry.onclick=async()=>{retry.disabled=true;localError='';try{await post('/api/check-app-update');await poll();}catch(e){localError=e.message;}finally{retry.disabled=false;if(lastState)draw(lastState);}};
  quit.onclick=()=>$('quitBtn')?.click();
- function draw(st){
+ function draw(st,fresh=false){
   const u=st.app_update||{},status=u.status,checking=!!st.update_checking,required=!!st.update_required||['available','downloading','installing'].includes(status);
   const stable=st.channel!=='test',inProgress=['downloading','installing'].includes(status);
   const startupInstall=stable&&st.update_startup_install;
@@ -140,17 +143,18 @@
   if(!d.open){previousFocus=document.activeElement;d.showModal();(install.disabled?quit:install).focus();}
   // Only the backend may report a reservation from a NEW app process. A
   // refresh or another tab in the same deferred process cannot auto-install.
-  if(autoReady&&!request&&!resumeRequested){
+  if(fresh&&autoReady&&!request&&!resumeRequested){
    resumeRequested=true;void requestInstall(true);
   }
  }
  const previous=render;render=function(st){
+  const fresh=st!==lastState;
   previous(st);
   if(!st)return;
   if(awaitingInstallState&&['downloading','installing','error'].includes(st.app_update?.status)){
    awaitingInstallState=false;if(!request)workspace.inert=false;
   }
-  void syncDraft().catch(()=>{});draw(st);
+  void syncDraft().catch(()=>{});draw(st,fresh);
  };if(lastState)draw(lastState);
  window.addEventListener('clipcatch-workspace-ready',()=>{desiredDraft=null;void syncDraft(true).then(()=>poll()).catch(()=>{});});
  for(const type of ['input','change','click','keyup','pointerup']){

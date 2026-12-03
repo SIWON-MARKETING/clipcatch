@@ -271,6 +271,7 @@
       const res = await resp.json();
       if (!resp.ok) {
         const err=new Error(res.error || '작업을 처리하지 못했습니다');
+        err.status=resp.status;
         if (Array.isArray(res.duplicates)) err.duplicates=res.duplicates;
         throw err;
       }

@@ -11,6 +11,7 @@ func (a *App) startupUpdateCheckingLocked() bool {
 	return appChannel != "stable" && a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
 }
 func (a *App) updateBlocksNewWorkLocked() bool {
+	a.expireStartupUpdateLocked()
 	return updateInProgress(a.state.AppUpdate.Status) || a.updateResumeVersion != "" ||
 		(appChannel != "stable" && a.updateRequiredLocked() && !a.updateDeferred)
 }

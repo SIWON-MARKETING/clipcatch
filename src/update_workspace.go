@@ -10,6 +10,7 @@ import (
     "os"
     "path/filepath"
     "strings"
+    "time"
 )
 
 type appUpdateInstallRequest struct {
@@ -63,7 +64,20 @@ func (a *App) loadDeferredAppUpdate() {
 	}
 }
 
+const startupUpdateWait = 90 * time.Second
+
+func (a *App) expireStartupUpdateLocked() {
+	if a.updateResumeVersion == "" || updateInProgress(a.state.AppUpdate.Status) ||
+		a.updateCheckHooksLocked().now().Before(a.updateResumeDeadline) {
+		return
+	}
+	// Startup already loaded the on-disk reservation. Leave it for the next launch.
+	a.updateResumeVersion = ""
+	a.updateDeferred = true
+}
+
 func (a *App) deferredResumeReadyLocked() bool {
+	a.expireStartupUpdateLocked()
 	return a.updateResumeVersion != "" && a.updateResumeVersion == a.latestRelease.Version &&
 		a.state.AppUpdate.Status == "available" && a.bridgeResultGraceRemainingLocked() <= 0
 }
@@ -172,6 +186,7 @@ func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
 		compareSemver(version, startupReservation) >= 0 && a.pendingTasksLocked() == 0 &&
 		a.bridgeResultGraceRemainingLocked() <= 0 && drafts == 0 {
 		a.updateResumeVersion = version
+		a.updateResumeDeadline = a.updateCheckHooksLocked().now().Add(startupUpdateWait)
 		a.updateDeferred = false
 		return
 	}

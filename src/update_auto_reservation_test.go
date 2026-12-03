@@ -247,12 +247,109 @@ func TestStableAutoAttemptSuppressesInstallAfterFailureOrHelperExit(t *testing.T
 	readMarker(t, b, release.Version)
 }
 
+func TestStableStartupTriesNewerReleaseOnceAfterRollback(t *testing.T) {
+	a := openReservedUpdate(t, "98.0.0")
+	if err := writeUpdateReceipt(a.dataDir, "rolled_back", "98.0.0", "candidate failed health check"); err != nil {
+		t.Fatal(err)
+	}
+	a = reopenReservedUpdate(t, a.dataDir)
+	release := discoveryRelease(t, "99.0.0")
+	a.updateHooks.fetch = func(context.Context) (verifiedRelease, error) { return release, nil }
+	a.checkAppUpdate()
+	request := appUpdateInstallRequest{AutoResume: true}
+	if !a.autoUpdateFailed("98.0.0") || a.updateResumeVersion != release.Version {
+		t.Fatal("the first check must select the higher version despite the older rollback")
+	}
+	if err := a.validateUpdateInstallWorkspaceLocked(request); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.recordAutoUpdateAttempt(release.Version); err != nil {
+		t.Fatal(err)
+	}
+	a.claimAppUpdateInstallLocked(release)
+	a.setUpdate(UpdateInfo{Status: "error", Detail: "checksum mismatch"})
+	if !a.autoUpdateFailed(release.Version) || !a.state.AppUpdate.AutoFailed ||
+		a.newWorkBlockedLocked() || a.validateUpdateInstallWorkspaceLocked(request) == nil {
+		t.Fatal("the higher version failed; this run must reopen work and require manual retry")
+	}
+
+	next := reopenReservedUpdate(t, a.dataDir)
+	next.updateHooks.fetch = a.updateHooks.fetch
+	next.checkAppUpdate()
+	if next.newWorkBlockedLocked() || !next.state.AppUpdate.AutoFailed ||
+		next.validateUpdateInstallWorkspaceLocked(request) == nil {
+		t.Fatal("a restart must not retry the failed higher version")
+	}
+}
+
+func TestStableStartupUpdateStopsWaitingAfter90Seconds(t *testing.T) {
+	for _, firstRequest := range []string{"workspace state", "bridge job", "automatic install"} {
+		t.Run(firstRequest, func(t *testing.T) {
+			a := openReservedUpdate(t, "98.0.0")
+			now := time.Now()
+			a.updateHooks.now = func() time.Time { return now }
+			release := discoveryRelease(t, "98.0.0")
+			a.updateHooks.fetch = func(context.Context) (verifiedRelease, error) {
+				now = now.Add(5 * time.Second)
+				return release, nil
+			}
+			a.checkAppUpdate()
+			id := strings.Repeat("b", 32)
+			workspace := &workspaceStream{}
+			a.workspaceStreams = map[string]*workspaceStream{id: workspace}
+			install := appUpdateInstallRequest{AutoResume: true, WorkspaceID: id}
+			job := func() *httptest.ResponseRecorder {
+				return bridgeRequest(a, http.MethodPost, bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, ""))
+			}
+			checkDeferredState := func() {
+				t.Helper()
+				w := httptest.NewRecorder()
+				a.mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+				var state ClientState
+				if err := json.Unmarshal(w.Body.Bytes(), &state); w.Code != http.StatusOK || err != nil ||
+					!state.UpdateDeferred || state.UpdateStartupInstall || state.UpdateResume || state.AppUpdate.Status != "available" {
+					t.Fatalf("reserved notice must replace the startup dialog: %d %s", w.Code, w.Body.String())
+				}
+			}
+
+			now = now.Add(90*time.Second - time.Nanosecond)
+			bridgeError(t, job(), http.StatusConflict, "BLOCKED")
+			if a.validateUpdateInstallWorkspaceLocked(install) == nil {
+				t.Fatal("an unreported workspace must block automatic installation")
+			}
+			now = now.Add(time.Nanosecond)
+			if firstRequest == "workspace state" {
+				checkDeferredState()
+			}
+			if firstRequest == "automatic install" {
+				workspace.updateReported = true
+				if a.validateUpdateInstallWorkspaceLocked(install) == nil {
+					t.Fatal("the deadline must reject a late automatic install even before a status poll")
+				}
+			}
+			bridgeAccept(t, job())
+			checkDeferredState()
+			workspace.updateReported = true
+			if a.validateUpdateInstallWorkspaceLocked(install) == nil || a.autoUpdateFailed(release.Version) {
+				t.Fatal("an expired wait must not start or count as an installation attempt")
+			}
+			readMarker(t, a, release.Version)
+		})
+	}
+}
+
 func TestBridgeV1StartupUpdateStatusAndJob(t *testing.T) {
 	a := openReservedUpdate(t, "98.0.0")
+	now := time.Now()
+	a.updateHooks.now = func() time.Time { return now }
 	release := discoveryRelease(t, "98.0.0")
 	a.updateHooks.fetch = func(context.Context) (verifiedRelease, error) { return release, nil }
 	a.checkAppUpdate()
 	for _, state := range []string{"available", "downloading", "installing"} {
+		if state == "downloading" {
+			a.claimAppUpdateInstallLocked(release)
+			now = now.Add(91 * time.Second)
+		}
 		a.state.AppUpdate.Status = state
 		rejected := bridgeRequest(a, http.MethodPost, bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, ""))
 		bridgeError(t, rejected, http.StatusConflict, "BLOCKED")

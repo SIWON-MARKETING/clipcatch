@@ -50,6 +50,7 @@ func TestKnownUpdatePersistsAndKeepsReleaseNotes(t *testing.T) {
 		t.Fatal("notes lost on failure")
 	}
 	b.updateResumeVersion = rel.Version // Simulate the confirmed startup gate.
+	b.updateResumeDeadline = time.Now().Add(startupUpdateWait)
 	for _, path := range []string{"/api/download", "/api/retry-failed", "/api/premiere/choose", "/api/premiere/convert", "/api/quality/choose", "/api/quality/start", "/api/quality/install"} {
 		request := httptest.NewRequest("POST", "http://127.0.0.1:8765"+path, strings.NewReader(`{}`))
 		request.Header.Set("Origin", "http://127.0.0.1:8765")

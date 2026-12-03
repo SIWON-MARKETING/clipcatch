@@ -1068,6 +1068,7 @@ func TestBridgeV1ReservedUpdateWaitsForResultGrace(t *testing.T) {
 	// Model a confirmed reservation alongside existing Bridge work to exercise
 	// the independent, final guard against installing over its result grace.
 	a.updateResumeVersion = "99.0.0"
+	a.updateResumeDeadline = time.Now().Add(startupUpdateWait)
 	a.latestRelease = discoveryRelease(t, a.updateResumeVersion)
 	a.state.AppUpdate = UpdateInfo{Status: "available", Latest: a.updateResumeVersion}
 	a.completeSegmentOutput(context.Background(), a.getJob(id), filepath.Join(a.saveDir, "done.mp4"))

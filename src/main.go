@@ -153,9 +153,10 @@ type App struct {
 	downloaded          map[string]downloadRecord
 	latestRelease       verifiedRelease
 	requireStartupCheck bool
-	updateDeferred bool
-	startupReservation string
-	updateResumeVersion string
+	updateDeferred       bool
+	startupReservation   string
+	updateResumeVersion  string
+	updateResumeDeadline time.Time
 	updateCheck         updateCheckState
 	updateHooks         updateCheckHooks
 	redditCookies       []byte
@@ -254,6 +255,7 @@ func (a *App) routes() {
 	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
+		resume := a.deferredResumeReadyLocked()
 		state := a.state
 		state.UpdateNextCheckAt = a.nextActivityCheckLocked().UnixMilli()
 		state.UpdateRequired = a.updateRequiredLocked()
@@ -261,7 +263,7 @@ func (a *App) routes() {
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred
 		state.UpdateStartupInstall = a.updateResumeVersion != ""
-		state.UpdateResume = a.deferredResumeReadyLocked()
+		state.UpdateResume = resume
 		state.UpdateBridgeGrace = a.bridgeResultGraceRemainingLocked() > 0
 		state.UpdateDrafts,state.UpdateUnreported = a.updateWorkspaceCountsLocked()
 		if a.latestRelease.Version != "" {
