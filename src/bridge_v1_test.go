@@ -23,7 +23,7 @@ const bridgeVideo = "https://www.youtube.com/watch?v=XXXXXXXXXXX"
 func bridgeTestApp(t *testing.T) *App {
 	t.Helper()
 	oldChannel, oldVersion := appChannel, appVersion
-	appChannel, appVersion = "stable", "2.1.0"
+	appChannel, appVersion = "stable", appDefaultVersion
 	t.Cleanup(func() { appChannel, appVersion = oldChannel, oldVersion })
 	t.Setenv("CLIPCATCH_PREVIEW_FONT", "")
 	t.Setenv("LOCALAPPDATA", t.TempDir())
@@ -364,7 +364,7 @@ func TestBridgeV1StatusProjection(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"jobs":[]`) ||
 		!strings.Contains(w.Body.String(), `"api":1`) || !strings.Contains(w.Body.String(), `"ready":true`) ||
 		!strings.Contains(w.Body.String(), `"font":false`) ||
-		!strings.Contains(w.Body.String(), `"app":{"channel":"stable","version":"2.1.0"}`) {
+		!strings.Contains(w.Body.String(), `"app":{"channel":"stable","version":"`+appDefaultVersion+`"}`) {
 		t.Fatalf("unexpected empty status: %d %s", w.Code, w.Body.String())
 	}
 	a.state.Jobs = []*Job{

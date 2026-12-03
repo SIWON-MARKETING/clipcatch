@@ -263,7 +263,11 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 	}
 	preserve := check.automatic && rel.Version == a.latestRelease.Version && (a.state.AppUpdate.Status == "available" || a.state.AppUpdate.Status == "error")
 	a.latestRelease = rel
+	if rel.Mandatory || !a.updateRequiredLocked() {
+		a.updateDeferred = false
+	}
 	a.saveRequiredUpdate(rel)
+	defer a.reserveDiscoveredAppUpdateLocked()
 	if preserve {
 		a.state.AppUpdate.Latest, a.state.AppUpdate.Notes, a.state.AppUpdate.ReleaseURL = rel.Version, rel.Notes, rel.ReleaseURL
 		return

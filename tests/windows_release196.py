@@ -121,5 +121,6 @@ subprocess.run([sys.executable,str(Path(__file__).with_name('windows_update198.p
 
 subprocess.run([sys.executable,str(Path(__file__).with_name('lifecycle200.py')),str(exe),str(out/'lifecycle200')],check=True,timeout=240)
 
-# Verify migration from the currently distributed stable version, too.
+# Preserve recent stable migration coverage, including the previous release.
 subprocess.run([sys.executable,str(Path(__file__).with_name('windows_update198.py')),str(exe),str(out/'upgrade-from201'),'2.0.1'],check=True,timeout=180)
+subprocess.run([sys.executable,str(Path(__file__).with_name('windows_update198.py')),str(exe),str(out/'upgrade-from210'),'2.1.0'],check=True,timeout=180)

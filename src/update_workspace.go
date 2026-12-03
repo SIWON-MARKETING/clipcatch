@@ -55,28 +55,67 @@ func (a *App) loadDeferredAppUpdate() {
 }
 func (a *App) deferredResumeReadyLocked()bool {
     return !isTrialBuild() && !a.updateDeferred && !a.updateResumeAttempted &&
-        a.updateResumeVersion!="" && a.updateRequiredLocked() &&
+        a.updateResumeVersion!="" && a.updateRequiredLocked() && !a.latestRelease.Mandatory &&
         releaseCacheValid(a.latestRelease) && compareSemver(a.latestRelease.Version,a.updateResumeVersion)>=0 &&
         a.bridgeResultGraceRemainingLocked() <= 0
 }
-func (a *App) deferAppUpdateHandler(w http.ResponseWriter,r *http.Request) {
-    a.mu.Lock();defer a.mu.Unlock()
-    if isTrialBuild() || a.stopping || updateInProgress(a.state.AppUpdate.Status) ||
-        !a.updateRequiredLocked() || !releaseCacheValid(a.latestRelease) {
-        writeError(w,409,"예약할 수 있는 공식 새 버전을 먼저 확인해 줘.");return
-    }
-    version:=a.latestRelease.Version
-    if err:=os.MkdirAll(a.dataDir,0700);err!=nil{writeError(w,500,"업데이트 예약을 저장하지 못했어.");return}
-    file,err:=os.CreateTemp(a.dataDir,"deferred-app-update-*.tmp")
-    if err!=nil{writeError(w,500,"업데이트 예약을 저장하지 못했어.");return}
-    name:=file.Name();defer os.Remove(name)
-    _,err=file.WriteString(version+"\n");closeErr:=file.Close()
-    if err!=nil||closeErr!=nil||os.Rename(name,a.deferredUpdatePath())!=nil {
-        writeError(w,500,"업데이트 예약을 저장하지 못했어.");return
-    }
-    a.updateDeferred=true
-    a.updateResumeVersion=""
-    writeJSON(w,200,map[string]bool{"ok":true})
+
+const updateReservationError = "업데이트 예약을 저장하지 못했어."
+
+func (a *App) canDeferAppUpdateLocked() bool {
+	return !isTrialBuild() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
+		a.updateRequiredLocked() && !a.latestRelease.Mandatory && releaseCacheValid(a.latestRelease)
+}
+
+func (a *App) saveDeferredAppUpdateLocked() error {
+	if err := os.MkdirAll(a.dataDir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(a.dataDir, "deferred-app-update-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := file.Name()
+	defer os.Remove(name)
+	_, err = file.WriteString(a.latestRelease.Version + "\n")
+	closeErr := file.Close()
+	if err != nil || closeErr != nil {
+		return errors.Join(err, closeErr)
+	}
+	if err := os.Rename(name, a.deferredUpdatePath()); err != nil {
+		return err
+	}
+	a.updateDeferred = true
+	a.updateResumeVersion = ""
+	return nil
+}
+
+func (a *App) reserveDiscoveredAppUpdateLocked() {
+	if appChannel != "stable" || a.updateDeferred || a.state.AppUpdate.Status != "available" || !a.canDeferAppUpdateLocked() {
+		return
+	}
+	// A saved reservation belongs to the installer on this launch.
+	if a.updateResumeVersion != "" && compareSemver(a.latestRelease.Version, a.updateResumeVersion) >= 0 {
+		return
+	}
+	if err := a.saveDeferredAppUpdateLocked(); err != nil {
+		a.state.AppUpdate.Status = "error"
+		a.state.AppUpdate.Detail = updateReservationError
+	}
+}
+
+func (a *App) deferAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.canDeferAppUpdateLocked() {
+		writeError(w, 409, "예약할 수 있는 공식 새 버전을 먼저 확인해 줘.")
+		return
+	}
+	if err := a.saveDeferredAppUpdateLocked(); err != nil {
+		writeError(w, 500, updateReservationError)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 func (a *App) validateUpdateInstallWorkspaceLocked(in appUpdateInstallRequest)error {
     if in.WorkspaceID!="" && !validWorkspaceID(in.WorkspaceID) {

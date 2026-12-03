@@ -56,6 +56,7 @@ type verifiedRelease struct {
 	BinaryURL  string
 	SumsURL    string
 	Digest     string
+	Mandatory  bool
 }
 
 func parseSemver(v string) ([3]uint64, error) {
@@ -102,7 +103,13 @@ func parseGithubRelease(in githubRelease) (verifiedRelease, error) {
 		return out, errors.New("릴리스 태그가 유효하지 않습니다")
 	}
 	out.Version = strings.TrimPrefix(in.TagName, "v")
-	out.Notes = safeReleaseNotes(in.Body)
+	notes := strings.TrimSpace(in.Body)
+	first, rest, _ := strings.Cut(notes, "\n")
+	if strings.TrimSpace(first) == "<!-- clipcatch: mandatory-update -->" {
+		out.Mandatory = true
+		notes = rest
+	}
+	out.Notes = safeReleaseNotes(notes)
 	out.ReleaseURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/tag/" + in.TagName
 	expectedBase := "https://github.com/" + clipCatchReleaseRepo + "/releases/download/" + in.TagName + "/"
 	for _, a := range in.Assets {

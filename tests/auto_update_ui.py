@@ -28,6 +28,7 @@ class LocalAPI:
             "diagnostics": {"checks": []},
         }
         self.release_available = False
+        self.reserve_release = False
         self.offline = False
         self.requests = []
 
@@ -38,7 +39,7 @@ class LocalAPI:
     def current(self):
         self.release_available = False
         self.state.update({"app_update": {"status": "current"}, "update_required": False,
-                           "update_checking": False, "jobs": [], "active_tasks": 0})
+                           "update_checking": False, "update_deferred": False, "jobs": [], "active_tasks": 0})
 
     def serve(self, route):
         path = urlparse(route.request.url).path
@@ -62,6 +63,7 @@ class LocalAPI:
                 # A fresh release is discoverable only through this endpoint, not /api/state.
                 if self.release_available:
                     self.state["update_required"] = True
+                    self.state["update_deferred"] = self.reserve_release
                     self.state["app_update"] = {
                         "status": "available", "latest": "99.0.0", "notes": "테스트용 새 버전 안내",
                         "release_url": "https://github.com/SIWON-MARKETING/clipcatch/releases/tag/v99.0.0",
@@ -186,12 +188,25 @@ with sync_playwright() as p:
     expect(second.locator("#requiredUpdateDialog")).to_be_visible()
     expect(second.locator("#requiredUpdateInstall")).to_be_enabled()
 
+    # A persisted reservation turns the real page's update UI into one notice.
+    api.current()
+    api.release_available = api.reserve_release = True
+    with second.expect_request(check_request):
+        second.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    expect(second.locator("#activeUpdateNotice")).to_contain_text("다음에 켤 때 자동으로 업데이트돼요")
+    expect(second.locator("#activeUpdateNotice button:visible")).to_have_count(1)
+    expect(second.locator("#activeUpdateNow")).to_be_enabled()
+    expect(second.locator("#requiredUpdateDialog")).to_be_hidden()
+    expect(second.locator("#appUpdate")).to_be_hidden()
+    expect(second.locator("#installAppUpdateFooter")).to_be_hidden()
+
     assert all(payload == {"automatic": True} for payload in api.checks)
     assert not [path for path, _ in api.requests if path in {"/api/install-app-update", "/api/cancel-download"}]
     assert not errors, errors
     print(json.dumps({"page_load_check": True, "event_coalescing": True, "visible_return": True,
                       "page_restore": True, "offline_recovery": True, "new_tab": True,
                       "automatic_dialog_from_polling": True, "active_work_preserved": True,
-                      "no_unattended_install": True, "update_in_progress_guard": True,
+                      "no_same_process_install": True, "automatically_reserved_notice": True,
+                      "update_in_progress_guard": True,
                       "javascript_errors": errors}))
     browser.close()

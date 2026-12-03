@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	appDefaultVersion = "2.1.0"
+	appDefaultVersion = "2.2.0"
 	appName           = "ClipCatch"
 	ffmpegURL         = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 	ytDlpURL          = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
@@ -93,6 +93,7 @@ type ClientState struct {
 	UpdateChecking    bool            `json:"update_checking"`
 	ActiveTasks       int             `json:"active_tasks"`
 	UpdateRequired    bool            `json:"update_required"`
+	UpdateMandatory   bool            `json:"update_mandatory,omitempty"`
 	UpdateDeferred bool `json:"update_deferred"`
 	UpdateResume bool `json:"update_resume"`
 	UpdateBridgeGrace bool `json:"update_bridge_grace,omitempty"`
@@ -186,7 +187,10 @@ func newApp(dataDir, saveDir string) *App {
 	a.workspaceClients = make(map[string]workspaceClient)
 	a.loadRequiredUpdate()
 	a.loadActivityUpdateCache()
-	if !isTrialBuild() { a.loadDeferredAppUpdate() }
+	if !isTrialBuild() {
+		a.loadDeferredAppUpdate()
+		a.reserveDiscoveredAppUpdateLocked()
+	}
 	a.initPremiere()
 	a.initQuality()
 	a.initBrowserBridge()
@@ -253,6 +257,7 @@ func (a *App) routes() {
 		state := a.state
 		state.UpdateNextCheckAt = a.nextActivityCheckLocked().UnixMilli()
 		state.UpdateRequired = a.updateRequiredLocked()
+		state.UpdateMandatory = a.latestRelease.Mandatory
 		state.UpdateChecking = a.startupUpdateCheckingLocked()
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred
