@@ -179,9 +179,6 @@ func (a *App) enqueueBridgeV1(clean, host, key string, spec *segmentSpec) (int, 
 			if !a.startupUpdateCheckingLocked() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
 				a.updateRequiredLocked() && !a.updateDeferred {
 				message = "ClipCatch에 새 버전 안내가 떠 있습니다. ClipCatch 화면에서 [지금 업데이트] 또는 [업데이트 후 다시 시작]을 누르거나 [다음 실행 시 업데이트]를 고른 뒤 다시 눌러 주세요."
-				if a.latestRelease.Mandatory {
-					message = "ClipCatch에 필수 업데이트 안내가 떠 있습니다. ClipCatch 화면에서 업데이트를 완료한 뒤 다시 눌러 주세요."
-				}
 			}
 			return http.StatusConflict, bridgeV1Error{Code: "BLOCKED", Message: message}
 		}

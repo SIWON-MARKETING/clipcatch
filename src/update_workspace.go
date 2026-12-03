@@ -55,7 +55,7 @@ func (a *App) loadDeferredAppUpdate() {
 }
 func (a *App) deferredResumeReadyLocked()bool {
     return !isTrialBuild() && !a.updateDeferred && !a.updateResumeAttempted &&
-        a.updateResumeVersion!="" && a.updateRequiredLocked() && !a.latestRelease.Mandatory &&
+        a.updateResumeVersion!="" && a.updateRequiredLocked() &&
         releaseCacheValid(a.latestRelease) && compareSemver(a.latestRelease.Version,a.updateResumeVersion)>=0 &&
         a.bridgeResultGraceRemainingLocked() <= 0
 }
@@ -64,7 +64,7 @@ const updateReservationError = "업데이트 예약을 저장하지 못했어."
 
 func (a *App) canDeferAppUpdateLocked() bool {
 	return !isTrialBuild() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
-		a.updateRequiredLocked() && !a.latestRelease.Mandatory && releaseCacheValid(a.latestRelease)
+		a.updateRequiredLocked() && releaseCacheValid(a.latestRelease)
 }
 
 func (a *App) saveDeferredAppUpdateLocked() error {

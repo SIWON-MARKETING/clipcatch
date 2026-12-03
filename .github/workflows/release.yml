@@ -1,12 +1,10 @@
 name: ClipCatch Windows Release
-run-name: ${{ github.ref_type == 'tag' && format('Publish ClipCatch {0}', github.ref_name) || 'Verify ClipCatch Windows release' }}
 
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-    tags: ['v[0-9]*']
     paths: ['VERSION', 'src/**', 'tests/**', 'tools/**', '.github/workflows/release.yml']
   workflow_dispatch:
 
@@ -209,7 +207,7 @@ jobs:
 
   publish:
     needs: [media-regression, windows-build, segment-regression]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -217,7 +215,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: ClipCatch-verified-stable
@@ -229,9 +226,6 @@ jobs:
           set -euo pipefail
           VERSION="$(tr -d '\r\n ' < VERSION)"
           TAG="v${VERSION}"
-          test "$GITHUB_REF_NAME" = "$TAG"
-          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
-          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
           python - <<'PY'
           import json
           from pathlib import Path
@@ -242,5 +236,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 1; fi
           NOTES="docs/releases/${TAG}.md"
           test -s "$NOTES"
-          gh release create "$TAG" dist/ClipCatch.exe dist/SHA256SUMS dist/build-info.json --verify-tag --title "ClipCatch $TAG" --draft --notes-file "$NOTES"
+          gh release create "$TAG" dist/ClipCatch.exe dist/SHA256SUMS dist/build-info.json --target "$GITHUB_SHA" --title "ClipCatch $TAG" --draft --notes-file "$NOTES"
           gh release edit "$TAG" --draft=false --latest

@@ -93,7 +93,6 @@ type ClientState struct {
 	UpdateChecking    bool            `json:"update_checking"`
 	ActiveTasks       int             `json:"active_tasks"`
 	UpdateRequired    bool            `json:"update_required"`
-	UpdateMandatory   bool            `json:"update_mandatory,omitempty"`
 	UpdateDeferred bool `json:"update_deferred"`
 	UpdateResume bool `json:"update_resume"`
 	UpdateBridgeGrace bool `json:"update_bridge_grace,omitempty"`
@@ -257,7 +256,6 @@ func (a *App) routes() {
 		state := a.state
 		state.UpdateNextCheckAt = a.nextActivityCheckLocked().UnixMilli()
 		state.UpdateRequired = a.updateRequiredLocked()
-		state.UpdateMandatory = a.latestRelease.Mandatory
 		state.UpdateChecking = a.startupUpdateCheckingLocked()
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred

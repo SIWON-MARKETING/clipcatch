@@ -74,14 +74,13 @@
  function draw(st){
   const u=st.app_update||{},status=u.status,checking=!!st.update_checking,required=!!st.update_required||['available','downloading','installing'].includes(status);
   const stable=st.channel!=='test',inProgress=['downloading','installing'].includes(status);
-  const canDefer=stable&&!st.update_mandatory;
   const isBusy=busy(st),dirty=stable&&hasDraft(),other=stable&&otherDraft(st),unknown=stable&&Number(st.update_unreported||0)>0;
   const available=required&&['available','error'].includes(status);
   if(!required&&!checking){closeWall();small.hidden=true;dismissed='';localError='';return;}
   const canInstall=available&&!checking&&!isBusy&&!other&&!unknown&&!request&&(!st.phase||st.phase==='ready');
   // Set disabled even when the full dialog is hidden, including for old tests.
   install.disabled=!canInstall;smallNow.disabled=!canInstall;
-  if(canDefer&&st.update_deferred&&!inProgress){
+  if(stable&&st.update_deferred&&!inProgress){
    closeWall();
    smallTitle.textContent='새 버전이 준비됐어요. 다음에 켤 때 자동으로 업데이트돼요.';
    smallInfo.hidden=smallLater.hidden=smallClose.hidden=true;
@@ -94,10 +93,10 @@
   if(stable&&!inProgress&&available&&(isBusy||dirty)){
    closeWall();
    smallTitle.textContent='클립캐치 '+(u.latest||'')+' 업데이트';
-   smallInfo.textContent=!canDefer?'작업과 입력을 마친 뒤 업데이트해 주세요.':isBusy?'진행 중인 작업은 계속돼요. 작업을 끝낸 뒤 설치하거나 다음 실행으로 미뤄 주세요.':other?'다른 작업창에도 미저장 내용이 있어요. 작업을 마치거나 다음 실행으로 미뤄 주세요.':'입력 중인 내용은 그대로 편집할 수 있어요. 현재 작업을 제작하려면 다음 실행 시 업데이트를 선택해 주세요.';
+   smallInfo.textContent=isBusy?'진행 중인 작업은 계속돼요. 작업을 끝낸 뒤 설치하거나 다음 실행으로 미뤄 주세요.':other?'다른 작업창에도 미저장 내용이 있어요. 작업을 마치거나 다음 실행으로 미뤄 주세요.':'입력 중인 내용은 그대로 편집할 수 있어요. 현재 작업을 제작하려면 다음 실행 시 업데이트를 선택해 주세요.';
    smallError.textContent=localError||(status==='error'?u.detail||'':'');
    smallInfo.hidden=smallClose.hidden=false;smallError.hidden=!smallError.textContent;
-   smallLater.hidden=!canDefer;
+   smallLater.hidden=false;
    smallNow.textContent=isBusy?'작업 완료 후 업데이트':'지금 업데이트';
    smallLater.disabled=request;small.hidden=dismissed===u.latest&&!localError;
    return;
@@ -113,7 +112,7 @@
   install.textContent=isBusy?'진행 중인 작업 완료 대기':status==='downloading'?'업데이트 다운로드 '+Math.round(u.percent||0)+'%':status==='installing'?'교체 및 재시작 중':'업데이트 후 다시 시작';
   bar.hidden=!inProgress;bar.value=u.percent||0;
   retry.hidden=checking||inProgress;quit.disabled=inProgress;
-  fullLater.hidden=!(canDefer&&available&&(other||unknown));fullLater.disabled=request;
+  fullLater.hidden=!(stable&&available&&(other||unknown));fullLater.disabled=request;
   error.textContent=localError||(status==='error'?u.detail||'업데이트를 다시 시도해 주세요.':'');
   live.replaceChildren();for(const j of active.slice(0,5)){const row=el('div',(j.title||'작업')+' · '+Math.round(j.percent||0)+'%','live-job');const cancel=el('button','취소','minor');cancel.onclick=async()=>{try{await post('/api/cancel-download',{id:j.id});await poll();}catch(e){error.textContent=e.message;}};row.append(cancel);live.append(row);}
   if(!d.open){previousFocus=document.activeElement;d.showModal();(install.disabled?quit:install).focus();}
