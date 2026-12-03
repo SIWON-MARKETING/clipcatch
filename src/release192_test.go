@@ -42,13 +42,14 @@ func TestKnownUpdatePersistsAndKeepsReleaseNotes(t *testing.T) {
 	a.saveRequiredUpdate(rel)
 	b := newApp(dir, t.TempDir())
 	b.state.AppUpdate.Status = "error"
-	if !b.updateRequiredLocked() {
-		t.Fatal("restart lost mandatory update")
+	if !b.updateRequiredLocked() || b.newWorkBlockedLocked() {
+		t.Fatal("the cached release must be available for manual install without blocking work")
 	}
 	b.setUpdate(UpdateInfo{Status: "error", Detail: "offline"})
 	if b.state.AppUpdate.Notes != rel.Notes || b.state.AppUpdate.Latest != rel.Version {
 		t.Fatal("notes lost on failure")
 	}
+	b.updateResumeVersion = rel.Version // Simulate the confirmed startup gate.
 	for _, path := range []string{"/api/download", "/api/retry-failed", "/api/premiere/choose", "/api/premiere/convert", "/api/quality/choose", "/api/quality/start", "/api/quality/install"} {
 		request := httptest.NewRequest("POST", "http://127.0.0.1:8765"+path, strings.NewReader(`{}`))
 		request.Header.Set("Origin", "http://127.0.0.1:8765")
@@ -86,7 +87,10 @@ func TestKnownUpdatePersistsAndKeepsReleaseNotes(t *testing.T) {
 		t.Fatal("untrusted release cache accepted")
 	}
 }
-func TestStartupCheckBlocksBeforeNewWork(t *testing.T) {
+func TestTrialStartupCheckBlocksBeforeNewWork(t *testing.T) {
+	oldChannel, oldVersion := appChannel, appVersion
+	appChannel, appVersion = "test", "9.9.0-test.1"
+	t.Cleanup(func() { appChannel, appVersion = oldChannel, oldVersion })
 	a := newApp(t.TempDir(), t.TempDir())
 	a.requireStartupCheck = true
 	a.state.Phase = "ready"

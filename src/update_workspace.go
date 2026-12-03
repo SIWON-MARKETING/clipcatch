@@ -5,6 +5,7 @@ package main
 import (
     "encoding/json"
     "errors"
+    "log"
     "net/http"
     "os"
     "path/filepath"
@@ -39,32 +40,83 @@ func (a *App) updateWorkspaceHandler(w http.ResponseWriter,r *http.Request) {
 }
 
 func (a *App) deferredUpdatePath()string {return filepath.Join(a.dataDir,"deferred-app-update")}
-func (a *App) loadDeferredAppUpdate() {
-    data,err:=os.ReadFile(a.deferredUpdatePath())
-    if err!=nil||len(data)>64{return}
-    version:=strings.TrimSpace(string(data))
-    if _,err=parseSemver(version);err!=nil{return}
-    if compareSemver(version,appVersion)<=0 {
-        // Do not retry the already-current version. Keep the marker until
-        // a verified receipt proves that the installed candidate booted.
-        receipt:=readUpdateReceipt(a.dataDir)
-        if receipt!=nil&&receipt.Status=="verified"&&compareSemver(receipt.Version,version)>=0 {_=os.Remove(a.deferredUpdatePath())}
-        return
-    }
-    a.updateResumeVersion=version
+func (a *App) readDeferredAppUpdate() string {
+	data, err := os.ReadFile(a.deferredUpdatePath())
+	if err != nil || len(data) > 64 {
+		return ""
+	}
+	version := strings.TrimSpace(string(data))
+	if _, err := parseSemver(version); err != nil {
+		return ""
+	}
+	return version
 }
-func (a *App) deferredResumeReadyLocked()bool {
-    return !isTrialBuild() && !a.updateDeferred && !a.updateResumeAttempted &&
-        a.updateResumeVersion!="" && a.updateRequiredLocked() &&
-        releaseCacheValid(a.latestRelease) && compareSemver(a.latestRelease.Version,a.updateResumeVersion)>=0 &&
-        a.bridgeResultGraceRemainingLocked() <= 0
+
+func (a *App) loadDeferredAppUpdate() {
+	a.startupReservation = a.readDeferredAppUpdate()
+	if receipt := readUpdateReceipt(a.dataDir); receipt != nil && receipt.Status == "rolled_back" &&
+		a.startupReservation != "" && compareSemver(receipt.Version, a.startupReservation) >= 0 &&
+		compareSemver(receipt.Version, appVersion) > 0 {
+		if err := a.recordAutoUpdateAttempt(receipt.Version); err != nil && !os.IsExist(err) {
+			log.Printf("Could not retain rolled-back version %s: %v", receipt.Version, err)
+		}
+	}
+}
+
+func (a *App) deferredResumeReadyLocked() bool {
+	return a.updateResumeVersion != "" && a.updateResumeVersion == a.latestRelease.Version &&
+		a.state.AppUpdate.Status == "available" && a.bridgeResultGraceRemainingLocked() <= 0
+}
+
+const failedAutoUpdateNotice = "지난 업데이트 설치에 실패해 이전 버전으로 계속 씁니다."
+
+func (a *App) autoUpdateAttemptPath(version string) string {
+	return filepath.Join(a.dataDir, "auto-update-attempts", version)
+}
+
+func (a *App) recordAutoUpdateAttempt(version string) error {
+	path := a.autoUpdateAttemptPath(version)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	// Record before download so even a failed or older update helper cannot
+	// relaunch this version into another unattended installation.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	return file.Close()
+}
+
+func (a *App) autoUpdateFailed(version string) bool {
+	if version == "" {
+		return false
+	}
+	if _, err := os.Stat(a.autoUpdateAttemptPath(version)); err == nil {
+		return true
+	}
+	// A receipt also covers an installation started by earlier code.
+	receipt := readUpdateReceipt(a.dataDir)
+	return receipt != nil && receipt.Status == "rolled_back" && receipt.Version == version
+}
+
+func (a *App) showAutoUpdateFailureLocked(info *UpdateInfo) {
+	a.updateDeferred = false
+	a.updateResumeVersion = ""
+	info.AutoFailed = true
+	if info.Status != "error" || info.Detail == "" {
+		info.Detail = failedAutoUpdateNotice
+	} else if !strings.HasPrefix(info.Detail, failedAutoUpdateNotice) {
+		info.Detail = failedAutoUpdateNotice + "\n" + info.Detail
+	}
+	info.Status = "error"
 }
 
 const updateReservationError = "업데이트 예약을 저장하지 못했어."
 
 func (a *App) canDeferAppUpdateLocked() bool {
 	return !isTrialBuild() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
-		a.updateRequiredLocked() && releaseCacheValid(a.latestRelease)
+		a.updateRequiredLocked() && !a.state.AppUpdate.AutoFailed && releaseCacheValid(a.latestRelease)
 }
 
 func (a *App) saveDeferredAppUpdateLocked() error {
@@ -86,19 +138,50 @@ func (a *App) saveDeferredAppUpdateLocked() error {
 		return err
 	}
 	a.updateDeferred = true
+	a.startupReservation = ""
 	a.updateResumeVersion = ""
 	return nil
 }
 
-func (a *App) reserveDiscoveredAppUpdateLocked() {
-	if appChannel != "stable" || a.updateDeferred || a.state.AppUpdate.Status != "available" || !a.canDeferAppUpdateLocked() {
+func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
+	if appChannel != "stable" {
 		return
 	}
-	// A saved reservation belongs to the installer on this launch.
-	if a.updateResumeVersion != "" && compareSemver(a.latestRelease.Version, a.updateResumeVersion) >= 0 {
+	version := a.latestRelease.Version
+	if a.updateResumeVersion != version {
+		a.updateResumeVersion = ""
+	}
+	if !a.updateRequiredLocked() {
+		a.updateDeferred = false
+		if startupReservation != "" {
+			if err := os.Remove(a.deferredUpdatePath()); err != nil && !os.IsNotExist(err) {
+				log.Printf("Could not remove obsolete update reservation: %v", err)
+			}
+		}
+		return
+	}
+	if a.autoUpdateFailed(version) {
+		a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
+		return
+	}
+	if a.state.AppUpdate.Status != "available" || a.updateResumeVersion != "" {
+		return
+	}
+	drafts, _ := a.updateWorkspaceCountsLocked()
+	if !a.updateDeferred && startupReservation != "" && compareSemver(startupReservation, appVersion) > 0 &&
+		compareSemver(version, startupReservation) >= 0 && a.pendingTasksLocked() == 0 &&
+		a.bridgeResultGraceRemainingLocked() <= 0 && drafts == 0 {
+		a.updateResumeVersion = version
+		a.updateDeferred = false
+		return
+	}
+	if saved := a.readDeferredAppUpdate(); saved != "" &&
+		(compareSemver(version, saved) == 0 || (startupReservation == "" && compareSemver(version, saved) < 0)) {
+		a.updateDeferred = true
 		return
 	}
 	if err := a.saveDeferredAppUpdateLocked(); err != nil {
+		a.updateDeferred = false
 		a.state.AppUpdate.Status = "error"
 		a.state.AppUpdate.Detail = updateReservationError
 	}

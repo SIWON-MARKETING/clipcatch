@@ -1008,30 +1008,17 @@ func TestBridgeV1StableUpdateGate(t *testing.T) {
 
 	a.requireStartupCheck = true
 	a.state.AppUpdate.Status = "checking"
-	wait := admit(a)
-	bridgeError(t, wait, 409, "BLOCKED")
-	if !strings.Contains(wait.Body.String(), "잠시 후 다시 시도해 줘.") {
-		t.Errorf("startup check should ask the user to wait: %s", wait.Body.String())
+	if a.newWorkBlockedLocked() {
+		t.Fatal("the first check alone must not block Bridge requests")
 	}
 	a.requireStartupCheck = false
 	a.latestRelease = discoveryRelease(t, "99.0.0")
 	a.state.AppUpdate = UpdateInfo{Status: "available", Latest: "99.0.0"}
-	choice := admit(a)
-	bridgeError(t, choice, 409, "BLOCKED")
-	const choiceMessage = "ClipCatch에 새 버전 안내가 떠 있습니다. ClipCatch 화면에서 [지금 업데이트] 또는 [업데이트 후 다시 시작]을 누르거나 [다음 실행 시 업데이트]를 고른 뒤 다시 눌러 주세요."
-	var rejection bridgeV1Error
-	if err := json.Unmarshal(choice.Body.Bytes(), &rejection); err != nil || rejection.Message != choiceMessage {
-		t.Errorf("update choice instructions: %s", choice.Body.String())
-	}
-	status := bridgeRequest(a, "GET", bridgeV1StatusPath, "")
-	var readiness struct {
-		Ready bool `json:"ready"`
-	}
-	if err := json.Unmarshal(status.Body.Bytes(), &readiness); status.Code != 200 || err != nil || !readiness.Ready {
-		t.Errorf("update choice should not hide tool readiness: %d %s", status.Code, status.Body.String())
+	if a.newWorkBlockedLocked() {
+		t.Fatal("a release offered during work must not block Bridge requests")
 	}
 	a.state.AppUpdate.Status = "installing"
-	wait = admit(a)
+	wait := admit(a)
 	bridgeError(t, wait, 409, "BLOCKED")
 	if !strings.Contains(wait.Body.String(), "잠시 후 다시 시도해 줘.") {
 		t.Errorf("active installation should ask the user to wait: %s", wait.Body.String())
@@ -1065,9 +1052,9 @@ func TestBridgeV1StableUpdateGate(t *testing.T) {
 
 	reopened := newApp(a.dataDir, t.TempDir())
 	t.Cleanup(reopened.stopWork)
-	reopened.latestRelease = a.latestRelease
-	reopened.state.AppUpdate = a.state.AppUpdate
 	reopened.state.Phase = "ready"
+	reopened.updateHooks.fetch = func(context.Context) (verifiedRelease, error) { return a.latestRelease, nil }
+	reopened.checkAppUpdate()
 	if !reopened.deferredResumeReadyLocked() {
 		t.Fatal("reserved release must resume on a new process")
 	}
@@ -1077,10 +1064,10 @@ func TestBridgeV1StableUpdateGate(t *testing.T) {
 func TestBridgeV1ReservedUpdateWaitsForResultGrace(t *testing.T) {
 	a := bridgeTestApp(t)
 	a.workspaceCloseDelay = time.Hour
-	// A saved reservation may become actionable only after a job is admitted,
-	// such as when the first release check in a new process fails.
-	a.updateResumeVersion = "99.0.0"
 	id := bridgeAccept(t, bridgeRequest(a, "POST", bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, ""))).ID
+	// Model a confirmed reservation alongside existing Bridge work to exercise
+	// the independent, final guard against installing over its result grace.
+	a.updateResumeVersion = "99.0.0"
 	a.latestRelease = discoveryRelease(t, a.updateResumeVersion)
 	a.state.AppUpdate = UpdateInfo{Status: "available", Latest: a.updateResumeVersion}
 	a.completeSegmentOutput(context.Background(), a.getJob(id), filepath.Join(a.saveDir, "done.mp4"))

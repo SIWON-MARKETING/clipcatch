@@ -117,8 +117,8 @@ func TestStartupUpdateCheckAlwaysReleasesCheckingGate(t *testing.T) {
 				}
 				return rel, nil
 			}
-			if !a.newWorkBlockedLocked() {
-				t.Fatal("startup gate missing")
+			if a.newWorkBlockedLocked() {
+				t.Fatal("stable work must wait for no unverified update")
 			}
 			a.checkAppUpdate()
 			if a.requireStartupCheck || a.startupUpdateCheckingLocked() || a.newWorkBlockedLocked() || a.updateCheck.running {

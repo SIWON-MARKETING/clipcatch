@@ -94,6 +94,8 @@ type ClientState struct {
 	ActiveTasks       int             `json:"active_tasks"`
 	UpdateRequired    bool            `json:"update_required"`
 	UpdateDeferred bool `json:"update_deferred"`
+	UpdateNoticeDismissed bool `json:"update_notice_dismissed,omitempty"`
+	UpdateStartupInstall bool `json:"update_startup_install,omitempty"`
 	UpdateResume bool `json:"update_resume"`
 	UpdateBridgeGrace bool `json:"update_bridge_grace,omitempty"`
 	UpdateDrafts int `json:"update_drafts"`
@@ -152,8 +154,8 @@ type App struct {
 	latestRelease       verifiedRelease
 	requireStartupCheck bool
 	updateDeferred bool
+	startupReservation string
 	updateResumeVersion string
-	updateResumeAttempted bool
 	updateCheck         updateCheckState
 	updateHooks         updateCheckHooks
 	redditCookies       []byte
@@ -186,9 +188,8 @@ func newApp(dataDir, saveDir string) *App {
 	a.workspaceClients = make(map[string]workspaceClient)
 	a.loadRequiredUpdate()
 	a.loadActivityUpdateCache()
-	if !isTrialBuild() {
+	if appChannel == "stable" {
 		a.loadDeferredAppUpdate()
-		a.reserveDiscoveredAppUpdateLocked()
 	}
 	a.initPremiere()
 	a.initQuality()
@@ -259,6 +260,7 @@ func (a *App) routes() {
 		state.UpdateChecking = a.startupUpdateCheckingLocked()
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred
+		state.UpdateStartupInstall = a.updateResumeVersion != ""
 		state.UpdateResume = a.deferredResumeReadyLocked()
 		state.UpdateBridgeGrace = a.bridgeResultGraceRemainingLocked() > 0
 		state.UpdateDrafts,state.UpdateUnreported = a.updateWorkspaceCountsLocked()
@@ -297,6 +299,12 @@ func (a *App) routes() {
 	if !isTrialBuild() {
 		mux.HandleFunc("POST /api/update-workspace",a.updateWorkspaceHandler)
 		mux.HandleFunc("POST /api/defer-app-update",a.deferAppUpdateHandler)
+		mux.HandleFunc("POST /api/dismiss-update-notice", func(w http.ResponseWriter, r *http.Request) {
+			a.mu.Lock()
+			a.state.UpdateNoticeDismissed = true
+			a.mu.Unlock()
+			writeJSON(w, 200, map[string]bool{"ok": true})
+		})
 	}
 	mux.HandleFunc("POST /api/open-folder", a.openSaveFolder)
 	a.folderRoutes(mux)

@@ -176,9 +176,8 @@ func (a *App) enqueueBridgeV1(clean, host, key string, spec *segmentSpec) (int, 
 		}
 		if a.newWorkBlockedLocked() {
 			message := "업데이트나 종료가 진행 중이야. 잠시 후 다시 시도해 줘."
-			if !a.startupUpdateCheckingLocked() && !a.stopping && !updateInProgress(a.state.AppUpdate.Status) &&
-				a.updateRequiredLocked() && !a.updateDeferred {
-				message = "ClipCatch에 새 버전 안내가 떠 있습니다. ClipCatch 화면에서 [지금 업데이트] 또는 [업데이트 후 다시 시작]을 누르거나 [다음 실행 시 업데이트]를 고른 뒤 다시 눌러 주세요."
+			if a.updateResumeVersion != "" {
+				message = "ClipCatch가 업데이트를 설치하는 중입니다. 1~2분 뒤 다시 눌러 주세요."
 			}
 			return http.StatusConflict, bridgeV1Error{Code: "BLOCKED", Message: message}
 		}

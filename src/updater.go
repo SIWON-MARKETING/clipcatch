@@ -34,6 +34,7 @@ type UpdateInfo struct {
 	Latest     string  `json:"latest,omitempty"`
 	Detail     string  `json:"detail,omitempty"`
 	Percent    float64 `json:"percent"`
+	AutoFailed bool    `json:"auto_failed,omitempty"`
 }
 
 type githubRelease struct {
@@ -177,6 +178,12 @@ func (a *App) setUpdate(info UpdateInfo) {
 		info.Notes = a.latestRelease.Notes
 		info.ReleaseURL = a.latestRelease.ReleaseURL
 	}
+	if info.Status == "error" && appChannel == "stable" {
+		a.updateResumeVersion = ""
+		if a.autoUpdateFailed(info.Latest) {
+			a.showAutoUpdateFailureLocked(&info)
+		}
+	}
 	a.state.AppUpdate = info
 	a.mu.Unlock()
 }
@@ -269,6 +276,9 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	exe, err := os.Executable()
 	target := installedExePath()
 	if err != nil || !strings.EqualFold(filepath.Clean(exe), filepath.Clean(target)) {
+		if request.AutoResume {
+			a.updateResumeVersion = ""
+		}
 		a.mu.Unlock()
 		writeError(w, 409, "설치 폴더의 ClipCatch를 실행해 주세요.")
 		return
@@ -279,7 +289,19 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	release := a.latestRelease
-	if request.AutoResume { a.updateResumeAttempted=true }
+	if request.AutoResume {
+		if err := a.recordAutoUpdateAttempt(release.Version); err != nil {
+			a.updateResumeVersion = ""
+			a.state.AppUpdate.Status = "error"
+			a.state.AppUpdate.Detail = "자동 업데이트 시도 기록을 저장하지 못했어. 지금 업데이트를 눌러 다시 시도해 줘."
+			if os.IsExist(err) {
+				a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
+			}
+			a.mu.Unlock()
+			writeError(w, 500, "자동 업데이트 시도 기록을 저장하지 못했어.")
+			return
+		}
+	}
 	a.claimAppUpdateInstallLocked(release)
 	a.mu.Unlock()
 	go a.downloadAndInstall(release, target)
