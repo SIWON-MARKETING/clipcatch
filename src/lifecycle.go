@@ -102,7 +102,10 @@ func (a *App) workspaceClosed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	delete(a.workspaceClients, in.ID)
+	if _, connected := a.workspaceClients[in.ID]; connected {
+		delete(a.workspaceClients, in.ID)
+		a.recordWorkspaceDisconnectLocked()
+	}
 	a.mu.Unlock()
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

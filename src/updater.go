@@ -228,68 +228,61 @@ func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	var request appUpdateInstallRequest
 	if !isTrialBuild() {
-		r.Body = http.MaxBytesReader(w,r.Body,2048)
-		dec:=json.NewDecoder(r.Body);dec.DisallowUnknownFields()
-		if err:=dec.Decode(&request);err!=nil && err!=io.EOF {
-			writeError(w,400,"업데이트 설치 요청을 확인해 줘.");return
+		r.Body = http.MaxBytesReader(w, r.Body, 2048)
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&request); err != nil && err != io.EOF {
+			writeError(w, http.StatusBadRequest, "업데이트 설치 요청을 확인해 줘.")
+			return
 		}
-	}
-	if runtime.GOOS != "windows" {
-		writeError(w, 400, "Windows에서만 설치할 수 있습니다.")
-		return
 	}
 	a.mu.Lock()
-	if (a.state.AppUpdate.Status != "available" && a.state.AppUpdate.Status != "error") || !a.updateRequiredLocked() {
-		a.mu.Unlock()
-		writeError(w, 409, "먼저 프로그램 업데이트를 확인해 주세요.")
+	status, detail := a.startAppUpdateLocked(request)
+	a.mu.Unlock()
+	if status != http.StatusOK {
+		writeError(w, status, detail)
 		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// Startup and UI requests share the same readiness checks and atomic install claim.
+func (a *App) startAppUpdateLocked(request appUpdateInstallRequest) (int, string) {
+	target, targetErr := a.updateCheckHooksLocked().installTarget()
+	if errors.Is(targetErr, errUpdateWindowsOnly) {
+		return http.StatusBadRequest, targetErr.Error()
+	}
+	if a.stopping || (a.state.AppUpdate.Status != "available" && a.state.AppUpdate.Status != "error") || !a.updateRequiredLocked() {
+		return http.StatusConflict, "먼저 프로그램 업데이트를 확인해 주세요."
 	}
 	if a.pendingTasksLocked() > 0 || a.bridgeResultGraceRemainingLocked() > 0 {
-		a.mu.Unlock()
-		writeError(w, 409, "진행 중인 작업이 종료된 후 다시 시도해 줘.")
-		return
+		return http.StatusConflict, "진행 중인 작업이 종료된 후 다시 시도해 줘."
 	}
 	if !isTrialBuild() {
-		if err:=a.validateUpdateInstallWorkspaceLocked(request);err!=nil {
-			a.mu.Unlock();writeError(w,409,err.Error());return
+		if err := a.validateUpdateInstallWorkspaceLocked(request); err != nil {
+			return http.StatusConflict, err.Error()
 		}
-	}
-	if a.premiereSelecting {
-		a.mu.Unlock()
-		writeError(w, 409, "\uD30C\uC77C \uC120\uD0DD\uC744 \uB9C8\uCE5C \uD6C4 \uC5C5\uB370\uC774\uD2B8\uD574 \uC8FC\uC138\uC694.")
-		return
 	}
 	if isTrialBuild() {
 		if err := validateTrialUpdate(a.latestRelease); err != nil {
-			a.mu.Unlock()
-			writeError(w, 409, err.Error())
-			return
+			return http.StatusConflict, err.Error()
 		}
 	}
-	for _, job := range a.state.Jobs {
-		if job.Status == "queued" || job.Status == "downloading" {
-			a.mu.Unlock()
-			writeError(w, 409, "진행 중인 영상 다운로드가 끝난 후 업데이트해 주세요.")
-			return
-		}
-	}
-	exe, err := os.Executable()
-	target := installedExePath()
-	if err != nil || !strings.EqualFold(filepath.Clean(exe), filepath.Clean(target)) {
+	if targetErr != nil {
 		if request.AutoResume {
 			a.updateResumeVersion = ""
 		}
-		a.mu.Unlock()
-		writeError(w, 409, "설치 폴더의 ClipCatch를 실행해 주세요.")
-		return
+		return http.StatusConflict, targetErr.Error()
 	}
 	if a.state.Phase != "ready" {
-		a.mu.Unlock()
-		writeError(w, 409, "\uB3C4\uAD6C \uC900\uBE44 \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.")
-		return
+		return http.StatusConflict, "도구 준비 후 다시 시도해 주세요."
 	}
 	release := a.latestRelease
 	if request.AutoResume {
+		if a.autoUpdateFailed(release.Version) {
+			a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
+			return http.StatusConflict, failedAutoUpdateNotice
+		}
 		if err := a.recordAutoUpdateAttempt(release.Version); err != nil {
 			a.updateResumeVersion = ""
 			a.state.AppUpdate.Status = "error"
@@ -297,15 +290,26 @@ func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 			if os.IsExist(err) {
 				a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
 			}
-			a.mu.Unlock()
-			writeError(w, 500, "자동 업데이트 시도 기록을 저장하지 못했어.")
-			return
+			return http.StatusInternalServerError, "자동 업데이트 시도 기록을 저장하지 못했어."
 		}
 	}
 	a.claimAppUpdateInstallLocked(release)
-	a.mu.Unlock()
 	go a.downloadAndInstall(release, target)
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	return http.StatusOK, ""
+}
+
+var errUpdateWindowsOnly = errors.New("Windows에서만 설치할 수 있습니다.")
+
+func runningAppUpdateTarget() (string, error) {
+	if runtime.GOOS != "windows" {
+		return "", errUpdateWindowsOnly
+	}
+	exe, err := os.Executable()
+	target := installedExePath()
+	if err != nil || !strings.EqualFold(filepath.Clean(exe), filepath.Clean(target)) {
+		return "", errors.New("설치 폴더의 ClipCatch를 실행해 주세요.")
+	}
+	return target, nil
 }
 
 func releaseChecksum(rel verifiedRelease) (string, error) {

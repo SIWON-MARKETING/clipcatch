@@ -32,10 +32,11 @@ type updateHint struct {
 }
 
 type updateCheckHooks struct {
-	now       func() time.Time
-	probe     func(context.Context) (updateHint, error)
-	fetch     func(context.Context) (verifiedRelease, error)
-	newTicker func(time.Duration) (<-chan time.Time, func())
+	now           func() time.Time
+	probe         func(context.Context) (updateHint, error)
+	fetch         func(context.Context) (verifiedRelease, error)
+	newTicker     func(time.Duration) (<-chan time.Time, func())
+	installTarget func() (string, error)
 }
 
 type updateCheckState struct {
@@ -136,6 +137,15 @@ func (a *App) updateCheckHooksLocked() updateCheckHooks {
 	}
 	if hooks.fetch == nil {
 		hooks.fetch = fetchLatestReleaseContext
+	}
+	if hooks.newTicker == nil {
+		hooks.newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
+			t := time.NewTicker(interval)
+			return t.C, t.Stop
+		}
+	}
+	if hooks.installTarget == nil {
+		hooks.installTarget = runningAppUpdateTarget
 	}
 	return hooks
 }
@@ -386,20 +396,14 @@ func (a *App) saveRequiredUpdate(r verifiedRelease) {
 }
 func (a *App) watchAppUpdates() {
 	a.checkAppUpdate()
-	// No stable background ticker, sleeping update goroutine or idle requests.
+	// Stable builds do not check for new releases on a timer.
 	if !isTrialBuild() {
 		return
 	}
 	interval := trialUpdateInterval
 	a.mu.Lock()
-	newTicker := a.updateHooks.newTicker
+	newTicker := a.updateCheckHooksLocked().newTicker
 	a.mu.Unlock()
-	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			t := time.NewTicker(interval)
-			return t.C, t.Stop
-		}
-	}
 	ticks, stop := newTicker(interval)
 	defer stop()
 	for {

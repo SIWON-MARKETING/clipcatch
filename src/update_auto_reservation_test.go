@@ -203,7 +203,7 @@ func TestStableRolledBackReservationRequiresManualRetry(t *testing.T) {
 	a.updateHooks.fetch = func(context.Context) (verifiedRelease, error) { return release, nil }
 	a.checkAppUpdate()
 	if a.newWorkBlockedLocked() || a.deferredResumeReadyLocked() || a.updateDeferred ||
-		!strings.Contains(a.state.AppUpdate.Detail, "지난 업데이트 설치에 실패해 이전 버전으로 계속 씁니다.") {
+		!strings.Contains(a.state.AppUpdate.Detail, "지난 업데이트 설치가 끝나지 않아 이전 버전으로 계속 씁니다.") {
 		t.Fatal("the rolled back version must require a manual retry", a.state.AppUpdate)
 	}
 	if err := a.validateUpdateInstallWorkspaceLocked(appUpdateInstallRequest{}); err != nil {

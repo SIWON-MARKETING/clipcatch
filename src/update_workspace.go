@@ -64,7 +64,10 @@ func (a *App) loadDeferredAppUpdate() {
 	}
 }
 
-const startupUpdateWait = 90 * time.Second
+const (
+	startupUpdateWait      = 90 * time.Second
+	startupUpdateEmptyWait = 5 * time.Second
+)
 
 func (a *App) expireStartupUpdateLocked() {
 	if a.updateResumeVersion == "" || updateInProgress(a.state.AppUpdate.Status) ||
@@ -82,7 +85,7 @@ func (a *App) deferredResumeReadyLocked() bool {
 		a.state.AppUpdate.Status == "available" && a.bridgeResultGraceRemainingLocked() <= 0
 }
 
-const failedAutoUpdateNotice = "지난 업데이트 설치에 실패해 이전 버전으로 계속 씁니다."
+const failedAutoUpdateNotice = "지난 업데이트 설치가 끝나지 않아 이전 버전으로 계속 씁니다."
 
 func (a *App) autoUpdateAttemptPath(version string) string {
 	return filepath.Join(a.dataDir, "auto-update-attempts", version)
@@ -185,9 +188,18 @@ func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
 	if !a.updateDeferred && startupReservation != "" && compareSemver(startupReservation, appVersion) > 0 &&
 		compareSemver(version, startupReservation) >= 0 && a.pendingTasksLocked() == 0 &&
 		a.bridgeResultGraceRemainingLocked() <= 0 && drafts == 0 {
+		hooks := a.updateCheckHooksLocked()
+		now := hooks.now()
 		a.updateResumeVersion = version
-		a.updateResumeDeadline = a.updateCheckHooksLocked().now().Add(startupUpdateWait)
+		a.updateResumeDeadline = now.Add(startupUpdateWait)
+		if !a.hasWorkspaceLocked(now) {
+			a.updateResumeEmptySince = now
+		}
 		a.updateDeferred = false
+		if a.server != nil {
+			ticks, stop := hooks.newTicker(time.Second)
+			go a.watchStartupUpdate(ticks, stop)
+		}
 		return
 	}
 	if saved := a.readDeferredAppUpdate(); saved != "" &&
@@ -200,6 +212,42 @@ func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
 		a.state.AppUpdate.Status = "error"
 		a.state.AppUpdate.Detail = updateReservationError
 	}
+}
+
+func (a *App) watchStartupUpdate(ticks <-chan time.Time, stop func()) {
+	defer stop()
+	for {
+		select {
+		case <-a.workerStop:
+			return
+		case <-ticks:
+			if a.checkStartupUpdateWithoutWorkspace() {
+				return
+			}
+		}
+	}
+}
+
+func (a *App) checkStartupUpdateWithoutWorkspace() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.expireStartupUpdateLocked()
+	if a.stopping || a.updateResumeVersion == "" || updateInProgress(a.state.AppUpdate.Status) {
+		return true
+	}
+	now := a.updateCheckHooksLocked().now()
+	if a.hasWorkspaceLocked(now) {
+		a.updateResumeEmptySince = time.Time{}
+		return false
+	}
+	if a.updateResumeEmptySince.IsZero() {
+		a.updateResumeEmptySince = now
+	}
+	if now.Sub(a.updateResumeEmptySince) < startupUpdateEmptyWait || a.state.Phase != "ready" {
+		return false
+	}
+	status, _ := a.startAppUpdateLocked(appUpdateInstallRequest{AutoResume: true})
+	return status == http.StatusOK || a.updateResumeVersion == ""
 }
 
 func (a *App) deferAppUpdateHandler(w http.ResponseWriter, r *http.Request) {

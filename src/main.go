@@ -157,6 +157,7 @@ type App struct {
 	startupReservation   string
 	updateResumeVersion  string
 	updateResumeDeadline time.Time
+	updateResumeEmptySince time.Time
 	updateCheck         updateCheckState
 	updateHooks         updateCheckHooks
 	redditCookies       []byte

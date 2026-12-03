@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -131,6 +132,28 @@ func TestLastTabWaitsForPendingTasks(t *testing.T) {
 		})
 	}
 }
+
+func TestLastTabWaitsForStartupUpdate(t *testing.T) {
+	a, s := sessionApp(t)
+	release := discoveryRelease(t, "98.0.0")
+	a.startupReservation = release.Version
+	a.updateHooks.now = time.Now
+	a.updateHooks.fetch = func(context.Context) (verifiedRelease, error) { return release, nil }
+	a.checkAppUpdate()
+	if w := bridgeRequest(a, http.MethodPost, bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, "")); w.Code != http.StatusConflict {
+		t.Fatalf("startup installation did not block new work: %d", w.Code)
+	}
+
+	page := connectSession(t, s.URL, strings.Repeat("a", 32))
+	page.Close()
+	awaitSessionCount(t, a, 0)
+	select {
+	case <-a.workerStop:
+		t.Fatal("app stopped after the last tab closed with a verified startup update waiting")
+	case <-time.After(2 * a.workspaceGrace()):
+	}
+}
+
 func TestWorkspaceEventsRejectCrossOrigin(t *testing.T) {
 	a, s := sessionApp(t)
 	for _, site := range []string{"cross-site", "same-site"} {

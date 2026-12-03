@@ -103,7 +103,7 @@ with sync_playwright() as pw:
     except TimeoutError:
         failures.append("preflight rejection should allow one new request once the waiting condition clears")
 
-    for message in ["업데이트 예약을 저장하지 못했어.", "지난 업데이트 설치에 실패해 이전 버전으로 계속 씁니다."]:
+    for message in ["업데이트 예약을 저장하지 못했어.", "지난 업데이트 설치가 끝나지 않아 이전 버전으로 계속 씁니다."]:
         page.evaluate("""detail=>render({...available,app_update:{...available.app_update,status:'error',detail}})""",message)
         if not notice.is_visible() or message not in notice.inner_text():
             failures.append("fallback must show the reason and leave work accessible: "+message)
