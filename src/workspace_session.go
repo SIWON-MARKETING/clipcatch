@@ -64,6 +64,7 @@ func (a *App) workspaceEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(a.workspaceStreams, id)
 		delete(a.workspaceClients, id)
+		a.recordWorkspaceDisconnectLocked()
 		if len(a.workspaceStreams) == 0 && !a.stopping {
 			a.armWorkspaceIdleLocked(a.workspaceGrace())
 		}
@@ -108,24 +109,46 @@ func (a *App) armWorkspaceIdleLocked(delay time.Duration) {
 	serial := a.workspaceIdleSerial
 	a.workspaceIdleTimer = time.AfterFunc(delay, func() { a.closeIdleWorkspace(serial) })
 }
+func (a *App) hasWorkspaceLocked(now time.Time) bool {
+	if len(a.workspaceStreams) != 0 {
+		return true
+	}
+	// Old tabs surviving a version upgrade may still use heartbeat messages.
+	for _, client := range a.workspaceClients {
+		if now.Sub(client.Seen) < 90*time.Second {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) recordWorkspaceDisconnectLocked() {
+	if a.updateResumeVersion == "" {
+		return
+	}
+	now := a.updateCheckHooksLocked().now()
+	if !a.hasWorkspaceLocked(now) {
+		a.updateResumeEmptySince = now
+	}
+}
+
 func (a *App) closeIdleWorkspace(serial uint64) {
 	a.mu.Lock()
 	if a.stopping || serial != a.workspaceIdleSerial || len(a.workspaceStreams) != 0 {
 		a.mu.Unlock()
 		return
 	}
-	// Old tabs surviving a version upgrade may still use heartbeat messages.
-	legacyOpen := false
-	for _, c := range a.workspaceClients {
-		if time.Since(c.Seen) < 90*time.Second {
-			legacyOpen = true
-			break
-		}
-	}
+	a.expireStartupUpdateLocked()
 	// Do not interrupt active downloads, uploads, processing, tool preparation,
 	// installation or rollback. Recheck locally only while such work is pending.
-	if legacyOpen || a.pendingTasksLocked() > 0 || a.state.Phase == "preparing" || updateInProgress(a.state.AppUpdate.Status) {
+	if a.hasWorkspaceLocked(time.Now()) || a.updateResumeVersion != "" || a.pendingTasksLocked() > 0 ||
+		a.state.Phase == "preparing" || updateInProgress(a.state.AppUpdate.Status) {
 		a.armWorkspaceIdleLocked(time.Second)
+		a.mu.Unlock()
+		return
+	}
+	if remaining := a.bridgeResultGraceRemainingLocked(); remaining > 0 {
+		a.armWorkspaceIdleLocked(remaining)
 		a.mu.Unlock()
 		return
 	}

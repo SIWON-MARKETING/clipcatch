@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	appDefaultVersion = "2.1.0"
+	appDefaultVersion = "2.2.0"
 	appName           = "ClipCatch"
 	ffmpegURL         = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 	ytDlpURL          = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
@@ -57,7 +57,9 @@ type Job struct {
 	OutputMode         string           `json:"output_mode,omitempty"`
 	Task               string           `json:"task,omitempty"`
 	Segment            *segmentSpec     `json:"segment,omitempty"`
-    SegmentFallback    bool             `json:"-"` // a verified unsupported remote section may fall back to whole-source temp
+	BridgeKey          string           `json:"bridge_key,omitempty"`
+	BridgeFinishedAt   time.Time        `json:"-"`
+	SegmentFallback    bool             `json:"-"` // a verified unsupported remote section may fall back to whole-source temp
 	StartedAt          int64            `json:"started_at,omitempty"`
 	DurationSeconds    float64          `json:"duration_seconds,omitempty"`
 	OriginalFile       string           `json:"original_file,omitempty"`
@@ -92,7 +94,10 @@ type ClientState struct {
 	ActiveTasks       int             `json:"active_tasks"`
 	UpdateRequired    bool            `json:"update_required"`
 	UpdateDeferred bool `json:"update_deferred"`
+	UpdateNoticeDismissed bool `json:"update_notice_dismissed,omitempty"`
+	UpdateStartupInstall bool `json:"update_startup_install,omitempty"`
 	UpdateResume bool `json:"update_resume"`
+	UpdateBridgeGrace bool `json:"update_bridge_grace,omitempty"`
 	UpdateDrafts int `json:"update_drafts"`
 	UpdateUnreported int `json:"update_unreported"`
 	OutputMode        string          `json:"output_mode"`
@@ -139,6 +144,7 @@ type App struct {
 	mux                 *http.ServeMux
 	server              *http.Server
 	activeRuns          map[string]*jobExecution
+	bridgeFont          bridgeV1FontCache
 	workerStop          chan struct{}
 	workerOnce          sync.Once
 	stopOnce            sync.Once
@@ -147,9 +153,11 @@ type App struct {
 	downloaded          map[string]downloadRecord
 	latestRelease       verifiedRelease
 	requireStartupCheck bool
-	updateDeferred bool
-	updateResumeVersion string
-	updateResumeAttempted bool
+	updateDeferred       bool
+	startupReservation   string
+	updateResumeVersion  string
+	updateResumeDeadline time.Time
+	updateResumeEmptySince time.Time
 	updateCheck         updateCheckState
 	updateHooks         updateCheckHooks
 	redditCookies       []byte
@@ -182,7 +190,9 @@ func newApp(dataDir, saveDir string) *App {
 	a.workspaceClients = make(map[string]workspaceClient)
 	a.loadRequiredUpdate()
 	a.loadActivityUpdateCache()
-	if !isTrialBuild() { a.loadDeferredAppUpdate() }
+	if appChannel == "stable" {
+		a.loadDeferredAppUpdate()
+	}
 	a.initPremiere()
 	a.initQuality()
 	a.initBrowserBridge()
@@ -246,13 +256,16 @@ func (a *App) routes() {
 	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
+		resume := a.deferredResumeReadyLocked()
 		state := a.state
 		state.UpdateNextCheckAt = a.nextActivityCheckLocked().UnixMilli()
 		state.UpdateRequired = a.updateRequiredLocked()
 		state.UpdateChecking = a.startupUpdateCheckingLocked()
 		state.ActiveTasks = a.pendingTasksLocked()
 		state.UpdateDeferred = a.updateDeferred
-		state.UpdateResume = a.deferredResumeReadyLocked()
+		state.UpdateStartupInstall = a.updateResumeVersion != ""
+		state.UpdateResume = resume
+		state.UpdateBridgeGrace = a.bridgeResultGraceRemainingLocked() > 0
 		state.UpdateDrafts,state.UpdateUnreported = a.updateWorkspaceCountsLocked()
 		if a.latestRelease.Version != "" {
 			state.AppUpdate.Latest = a.latestRelease.Version
@@ -289,6 +302,12 @@ func (a *App) routes() {
 	if !isTrialBuild() {
 		mux.HandleFunc("POST /api/update-workspace",a.updateWorkspaceHandler)
 		mux.HandleFunc("POST /api/defer-app-update",a.deferAppUpdateHandler)
+		mux.HandleFunc("POST /api/dismiss-update-notice", func(w http.ResponseWriter, r *http.Request) {
+			a.mu.Lock()
+			a.state.UpdateNoticeDismissed = true
+			a.mu.Unlock()
+			writeJSON(w, 200, map[string]bool{"ok": true})
+		})
 	}
 	mux.HandleFunc("POST /api/open-folder", a.openSaveFolder)
 	a.folderRoutes(mux)
@@ -374,7 +393,7 @@ func (a *App) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Local access only", http.StatusForbidden)
 		return
 	}
-	if a.serveBrowserBridge(w, r) {
+	if a.serveBridgeV1(w, r) || a.serveBrowserBridge(w, r) {
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -626,7 +645,13 @@ func (a *App) mutateJob(id string, fn func(*Job)) {
     for _, j := range a.state.Jobs {
         if j.ID != id {continue}
         before:=j.Status
+        if j.BridgeKey != "" && before == "cancelled" {
+            break
+        }
         fn(j)
+        if j.Status != before {
+            j.recordBridgeFinish()
+        }
         // Duration is recorded for every kind of download, not only Preview
         // section jobs. Start at actual processing (not queue waiting).
         if j.Status=="downloading" && j.StartedAt==0 {
@@ -804,12 +829,16 @@ func (a *App) runDownload(id string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.mu.Lock()
 	var j *Job
+	var bridgeDone chan struct{}
 	for _, item := range a.state.Jobs {
 		if item.ID == id && item.Status == "queued" && !a.stopping && a.activeRuns[id] == nil {
 			item.Status, item.Percent, item.Detail = "downloading", 0, "영상 정보를 가져오는 중..."
 			copyJob := cloneDownloadJob(item)
 			j = &copyJob
-			a.activeRuns[id] = &jobExecution{ctx: ctx, cancel: cancel}
+			if item.BridgeKey != "" {
+				bridgeDone = make(chan struct{})
+			}
+			a.activeRuns[id] = &jobExecution{ctx: ctx, cancel: cancel, bridgeDone: bridgeDone}
 			break
 		}
 	}
@@ -817,6 +846,9 @@ func (a *App) runDownload(id string) {
 	if j == nil {
 		cancel()
 		return
+	}
+	if bridgeDone != nil {
+		defer close(bridgeDone)
 	}
 	defer func() {
 		cancel()
@@ -865,6 +897,14 @@ func (a *App) runDownload(id string) {
 			job.ErrorTitle = job.Detail
 		})
 		return
+	}
+	if j.BridgeKey != "" {
+		defer func() {
+			// Use the worker's own snapshot, including any fallback workspace.
+			if err := a.cleanupSegmentWorkspace(j); err != nil {
+				log.Println("Could not clean temporary bridge segment workspace")
+			}
+		}()
 	}
 	if err := a.prepareManagedDownload(j); err != nil {
 		a.mutateJob(id, func(job *Job) {
@@ -1082,6 +1122,9 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
     attemptCtx, stopAttempt := context.WithCancel(ctx)
     defer stopAttempt()
 	cmd := hiddenCommandContext(attemptCtx, a.ytDlp, args...)
+	if j.BridgeKey != "" {
+		configureProcessCancellation(cmd, a.workerStop)
+	}
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -1096,6 +1139,14 @@ func (a *App) runDownloadAttemptNetwork(id string, j *Job, impersonate, forceIPv
 	}
 	a.setJobProcess(id, cmd)
 	defer a.clearJobProcess(id, cmd)
+	if j.BridgeKey != "" {
+		// A downloader child can keep these pipes open after its parent exits.
+		stopClosing := context.AfterFunc(attemptCtx, func() {
+			_ = stdout.Close()
+			_ = stderr.Close()
+		})
+		defer stopClosing()
+	}
     guard := newDownloadPreparationGuard(ctx, stopAttempt, videoInfoTimeout, videoPreparationTimeout)
     defer guard.stop()
 	var errLines []string

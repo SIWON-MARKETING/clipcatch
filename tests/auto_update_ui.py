@@ -28,6 +28,7 @@ class LocalAPI:
             "diagnostics": {"checks": []},
         }
         self.release_available = False
+        self.reserve_release = False
         self.offline = False
         self.requests = []
 
@@ -38,7 +39,7 @@ class LocalAPI:
     def current(self):
         self.release_available = False
         self.state.update({"app_update": {"status": "current"}, "update_required": False,
-                           "update_checking": False, "jobs": [], "active_tasks": 0})
+                           "update_checking": False, "update_deferred": False, "jobs": [], "active_tasks": 0})
 
     def serve(self, route):
         path = urlparse(route.request.url).path
@@ -62,10 +63,14 @@ class LocalAPI:
                 # A fresh release is discoverable only through this endpoint, not /api/state.
                 if self.release_available:
                     self.state["update_required"] = True
+                    self.state["update_deferred"] = self.reserve_release
                     self.state["app_update"] = {
                         "status": "available", "latest": "99.0.0", "notes": "테스트용 새 버전 안내",
                         "release_url": "https://github.com/SIWON-MARKETING/clipcatch/releases/tag/v99.0.0",
                     }
+                route.fulfill(json={"ok": True})
+            elif path == "/api/dismiss-update-notice":
+                self.state["update_notice_dismissed"] = True
                 route.fulfill(json={"ok": True})
             else:
                 route.fulfill(status=400, json={"error": "This test must not install or cancel work."})
@@ -95,7 +100,7 @@ with sync_playwright() as p:
     assert len(api.checks) == 1
     assert api.checks[0] == {"automatic": True}
 
-    # A burst of return-to-page events produces one check and a dialog from regular polling.
+    # A burst of return-to-page events produces one check and the nonblocking notice from regular polling.
     api.release_available = True
     before = len(api.checks)
     with page.expect_request(check_request):
@@ -104,10 +109,8 @@ with sync_playwright() as p:
             window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
             document.dispatchEvent(new Event('visibilitychange'));
         }""")
-    expect(page.locator("#requiredUpdateDialog")).to_be_visible()
-    expect(page.locator("#requiredUpdateInstall")).to_be_enabled()
-    expect(page.locator(".update-notes a")).to_be_visible()
-    expect(page.locator(".update-notes a")).to_have_attribute("href", "https://github.com/SIWON-MARKETING/clipcatch/releases/tag/v99.0.0")
+    expect(page.locator("#activeUpdateNotice")).to_be_visible()
+    expect(page.locator("#activeUpdateNow")).to_be_enabled()
     page.wait_for_timeout(250)
     assert len(api.checks) == before + 1, "one event burst should produce one automatic request"
 
@@ -125,7 +128,7 @@ with sync_playwright() as p:
     api.release_available = True
     with page.expect_request(check_request):
         page.evaluate("() => {window.testVisibility='visible';document.dispatchEvent(new Event('visibilitychange'));}")
-    expect(page.locator("#requiredUpdateDialog")).to_be_visible()
+    expect(page.locator("#activeUpdateNotice")).to_be_visible()
 
     # Restoring a page has an explicit fresh check even without a focus event.
     api.current()
@@ -133,7 +136,7 @@ with sync_playwright() as p:
     api.release_available = True
     with page.expect_request(check_request):
         page.evaluate("() => window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
-    expect(page.locator("#requiredUpdateDialog")).to_be_visible()
+    expect(page.locator("#activeUpdateNotice")).to_be_visible()
 
     # A failed automatic request leaves normal work available; going online retries.
     api.current()
@@ -148,7 +151,7 @@ with sync_playwright() as p:
     api.release_available = True
     with page.expect_request(check_request):
         page.evaluate("() => window.dispatchEvent(new Event('online'))")
-    expect(page.locator("#requiredUpdateDialog")).to_be_visible()
+    expect(page.locator("#activeUpdateNotice")).to_be_visible()
 
     # Automatic checks must not interfere with an update already being downloaded/installed.
     for status, label in [("downloading", "업데이트 다운로드"), ("installing", "교체 및 재시작 중")]:
@@ -174,7 +177,7 @@ with sync_playwright() as p:
     expect(page.locator("#activeUpdateLater")).to_be_enabled()
     api.state["jobs"] = []
     api.state["active_tasks"] = 0
-    expect(page.locator("#requiredUpdateInstall")).to_be_enabled()
+    expect(page.locator("#activeUpdateNow")).to_be_enabled()
 
     # A newly opened tab discovers the release on its own initial load.
     api.current()
@@ -183,15 +186,39 @@ with sync_playwright() as p:
     second.on("pageerror", lambda error: errors.append(str(error)))
     with second.expect_request(check_request):
         second.goto("http://127.0.0.1:8765/")
-    expect(second.locator("#requiredUpdateDialog")).to_be_visible()
-    expect(second.locator("#requiredUpdateInstall")).to_be_enabled()
+    expect(second.locator("#activeUpdateNotice")).to_be_visible()
+    expect(second.locator("#activeUpdateNow")).to_be_enabled()
+
+    # A persisted reservation turns the real page's update UI into one notice.
+    api.current()
+    api.release_available = api.reserve_release = True
+    with second.expect_request(check_request):
+        second.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    expect(second.locator("#activeUpdateNotice")).to_contain_text("다음에 켤 때 자동으로 업데이트돼요")
+    expect(second.locator("#activeUpdateNotice button:visible")).to_have_count(2)
+    expect(second.locator("#activeUpdateNow")).to_be_enabled()
+    expect(second.locator("#requiredUpdateDialog")).to_be_hidden()
+    expect(second.locator("#appUpdate")).to_be_hidden()
+    expect(second.locator("#installAppUpdateFooter")).to_be_hidden()
+
+    before = len(api.checks)
+    second.evaluate("() => {window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('online'));}")
+    second.wait_for_timeout(1200)
+    assert len(api.checks) == before, "a reserved process retains the existing pause in discovery"
+    second.locator("#activeUpdateClose").click()
+    expect(second.locator("#activeUpdateNotice")).to_be_hidden()
+    second.reload(wait_until="domcontentloaded")
+    expect(second.locator("#appUpdate")).to_be_hidden()
+    expect(second.locator("#activeUpdateNotice")).to_be_hidden()
+    assert api.state["update_notice_dismissed"]
 
     assert all(payload == {"automatic": True} for payload in api.checks)
     assert not [path for path, _ in api.requests if path in {"/api/install-app-update", "/api/cancel-download"}]
     assert not errors, errors
     print(json.dumps({"page_load_check": True, "event_coalescing": True, "visible_return": True,
                       "page_restore": True, "offline_recovery": True, "new_tab": True,
-                      "automatic_dialog_from_polling": True, "active_work_preserved": True,
-                      "no_unattended_install": True, "update_in_progress_guard": True,
+                      "nonblocking_notice_from_polling": True, "active_work_preserved": True,
+                      "no_same_process_install": True, "automatically_reserved_notice": True,
+                      "update_in_progress_guard": True,
                       "javascript_errors": errors}))
     browser.close()

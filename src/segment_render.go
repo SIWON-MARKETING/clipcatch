@@ -41,15 +41,23 @@ type segmentSpec struct {
     ViewY *float64 `json:"view_y,omitempty"` // 0=top, 50=center, 100=bottom
 }
 
+func validSegmentRange(start, end int) bool {
+    return start >= 0 && end > start && end-start <= 3600
+}
+
 func (s *segmentSpec) validate() error {
     if s == nil { return errors.New("구간 설정이 없어") }
-    if s.Start < 0 || s.End <= s.Start || s.End > 24*3600 || s.End-s.Start > 3600 {
+    if !validSegmentRange(s.Start, s.End) || s.End > 24*3600 {
         return errors.New("시작·종료 시간을 확인해 줘. 한 번에 최대 60분까지 지정할 수 있어.")
     }
+    return s.validateRenderOptions(false)
+}
+
+func (s *segmentSpec) validateRenderOptions(allowEmptyCaption bool) error {
     if s.Kind != "clip" && s.Kind != "carousel" { return errors.New("다운로드 종류를 확인해 줘") }
     if s.Kind == "carousel" {
         s.Caption = strings.TrimSpace(strings.ReplaceAll(s.Caption,"\r",""))
-        if s.Caption == "" || utf8.RuneCountInString(s.Caption) > 220 {
+        if (s.Caption == "" && !allowEmptyCaption) || utf8.RuneCountInString(s.Caption) > 220 {
             return errors.New("캐러셀에 넣을 본문은 1~220자로 입력해 줘")
         }
         for _,r := range s.Caption {
@@ -187,9 +195,8 @@ func (a *App) segmentHandler(w http.ResponseWriter,r *http.Request) {
     dec:=json.NewDecoder(r.Body);dec.DisallowUnknownFields()
     if e:=dec.Decode(&in);e!=nil {writeError(w,400,"구간 요청을 읽지 못했어");return}
     if e:=in.segmentSpec.validate();e!=nil {writeError(w,400,e.Error());return}
-    clean,host,e:=cleanURL(in.URL)
+    clean,host,e:=segmentURL(in.URL)
     if e!=nil {writeError(w,400,e.Error());return}
-    if isRedditHost(host) {writeError(w,400,"Reddit 영상은 브라우저 확장프로그램으로 다운로드해 줘");return}
     // Copy job-specific data so later UI edits cannot mutate a running render.
     seg:=in.segmentSpec
     if seg.Kind=="carousel" {
@@ -200,16 +207,36 @@ func (a *App) segmentHandler(w http.ResponseWriter,r *http.Request) {
     }
     a.mu.Lock()
     if a.newWorkBlockedLocked(){a.mu.Unlock();writeError(w,409,"현재 다른 작업을 처리 중이야. 준비가 끝난 뒤 다시 시도해 줘.");return}
+    j := a.newSegmentJobLocked(clean, host, &seg)
+    a.addSegmentJobLocked(j)
+    a.mu.Unlock()
+    a.queue <- j.ID
+    writeJSON(w,202,map[string]any{"ok":true,"job_id":j.ID,"kind":seg.Kind})
+}
+
+func segmentURL(raw string) (clean, host string, err error) {
+    clean, host, err = cleanURL(raw)
+    if err == nil && isRedditHost(host) {
+        err = errors.New("Reddit 영상은 브라우저 확장프로그램으로 다운로드해 줘")
+    }
+    return
+}
+
+func (a *App) newSegmentJobLocked(clean, host string, seg *segmentSpec) *Job {
+    now := time.Now()
+    return &Job{
+        ID: fmt.Sprintf("%d-%d", now.UnixNano(), a.created+1),
+        URL: clean, Host: host, Task: "segment", OutputMode: originalMode,
+        Segment: seg, Title: "구간 다운로드", Status: "queued",
+        Time: now.Format("2006-01-02 15:04"), StartedAt: now.UnixMilli(),
+        Detail: "선택 구간 다운로드 대기 중",
+    }
+}
+
+func (a *App) addSegmentJobLocked(j *Job) {
     a.trimHistoryLocked()
     a.created++
-    id:=fmt.Sprintf("%d-%d",time.Now().UnixNano(),a.created)
-    j:=&Job{ID:id,URL:clean,Host:host,Task:"segment",OutputMode:originalMode,
-      Segment:&seg,Title:"구간 다운로드",Status:"queued",Percent:0,
-      Time:time.Now().Format("2006-01-02 15:04"),StartedAt:time.Now().UnixMilli(),Detail:"선택 구간 다운로드 대기 중"}
-    a.state.Jobs=append([]*Job{j},a.state.Jobs...)
-    a.mu.Unlock()
-    a.queue<-id
-    writeJSON(w,202,map[string]any{"ok":true,"job_id":id,"kind":seg.Kind})
+    a.state.Jobs = append([]*Job{j}, a.state.Jobs...)
 }
 
 // Pop fonts are user-installed. Never copy the font file into app resources,
@@ -388,20 +415,49 @@ func (a *App) finishSegment(id string,ctx context.Context){
     } else {
         a.segmentFailure(id,"CC-424","다운로드 형식 오류");return
     }
-    if ctx.Err()!=nil||a.isJobCancelled(id){return}
     if e!=nil{
-        a.segmentFailure(id,"CC-425","MP4 제작에 실패했어. 작업 파일은 임시 폴더에 보관했어.")
+        if ctx.Err() != nil || a.isJobCancelled(id) { return }
+        title := "MP4 제작에 실패했어."
+        if j.BridgeKey == "" {
+            title += " 작업 파일은 임시 폴더에 보관했어."
+        }
+        a.segmentFailure(id, "CC-425", title)
         return
     }
-    // The user receives only the completed output, never the temporary source.
-    a.mutateJob(id,func(st *Job){
-        st.OriginalFile="";st.File=rendered;st.Status="done";st.Percent=100;st.Stage="";
-        if st.StartedAt>0 {st.DurationSeconds=math.Round(float64(time.Now().UnixMilli()-st.StartedAt)/100)/10}
-        if s.Kind=="clip"{st.Detail="선택 구간 MP4 완료 · H.264/AAC"}
-        if s.Kind=="carousel"{st.Detail="1080×1350 캐러셀 MP4 완료"}
+    a.completeSegmentOutput(ctx, j, rendered)
+}
+
+func (a *App) completeSegmentOutput(ctx context.Context, j *Job, rendered string) {
+    bridge := j.BridgeKey != ""
+    if !bridge && (ctx.Err() != nil || a.isJobCancelled(j.ID)) { return }
+    // A Bridge cancellation can win while the completed file is being published.
+    committed := false
+    a.mutateJob(j.ID, func(st *Job) {
+        if bridge && (ctx.Err() != nil || st.Status == "cancelled") {
+            return
+        }
+        committed = true
+        st.OriginalFile = ""
+        st.File = rendered
+        st.Status, st.Percent, st.Stage = "done", 100, ""
+        if st.StartedAt > 0 {
+            st.DurationSeconds = math.Round(float64(time.Now().UnixMilli()-st.StartedAt)/100)/10
+        }
+        switch j.Segment.Kind {
+        case "clip":
+            st.Detail = "선택 구간 MP4 완료 · H.264/AAC"
+        case "carousel":
+            st.Detail = "1080×1350 캐러셀 MP4 완료"
+        }
     })
-    if err:=a.cleanupSegmentWorkspace(j);err!=nil{
-        a.mutateJob(id,func(st *Job){st.Detail+=" · 임시 파일 정리는 다음 실행에서 확인 필요"})
+    if bridge && !committed {
+        _ = os.Remove(rendered)
+        return
+    }
+    if !bridge {
+        if err := a.cleanupSegmentWorkspace(j); err != nil {
+            a.mutateJob(j.ID, func(st *Job) { st.Detail += " · 임시 파일 정리는 다음 실행에서 확인 필요" })
+        }
     }
 }
 
@@ -409,7 +465,10 @@ func (a *App) segmentFailure(id,code,title string){
     a.mutateJob(id,func(st *Job){
         if st.Status=="cancelled"{return}
         st.Status="error";st.Stage="";st.ErrorCode=code;st.ErrorTitle=title;
-        st.ErrorAdvice="영상 도구와 원본 링크 상태를 확인해 줘. 실패한 중간 파일은 앱 내부 임시 폴더에 있어."
+        st.ErrorAdvice="영상 도구와 원본 링크 상태를 확인해 줘."
+        if st.BridgeKey == "" {
+            st.ErrorAdvice += " 실패한 중간 파일은 앱 내부 임시 폴더에 있어."
+        }
         st.Detail=title
     })
 }
@@ -529,31 +588,47 @@ func (a *App) renderSegmentCarouselWithEncoder(parent context.Context,id,ff,sour
     if s==nil{return "",errors.New("no segment options")}
     encoderArgs:=segmentCarouselEncoderArgs(encoder)
     if len(encoderArgs)==0{return "",errors.New("unsupported benchmark encoder")}
-    font,ok:=installedPopFont();if !ok{return "",errors.New("POP font not installed")}
-    size,_,textY,_,err:=segmentBodyLayout(s)
-    if err!=nil{return "",err}
     work,err:=os.MkdirTemp(a.dataDir,"preview-segment-")
     if err!=nil{return "",err}
     defer os.RemoveAll(work)
-    if err=copyFileSimple(font,filepath.Join(work,"localfont"+filepath.Ext(font)));err!=nil{return "",err}
-    fontName:="localfont"+filepath.Ext(font)
-    // Every line has an independent center anchor. FFmpeg drawtext otherwise
-    // left-aligns the second line even when the multi-line text box is centered.
-    lines:=strings.Split(s.Caption,"\n")
     vx,vy:=s.viewpoint()
     base:=carouselFullFrameFilter(s.GaussianBlur,vx,vy)+",setsar=1,fps=30,format=yuv420p"
-    lineSpacing:=int(math.Round(float64(size)*1.2))
-    textYAnchor:=carouselCaptionTop(s,textY,len(lines),lineSpacing)
-    focusX:=50.0
-    if s.Advanced && (s.Position=="custom"||s.Position=="") {focusX=s.X}
-    textX:=fmt.Sprintf("(w*%.6f)-(text_w/2)",focusX/100)
-    colorHex:=strings.TrimPrefix(s.Color,"#")
-    if !regexp.MustCompile("^[0-9a-fA-F]{6}$").MatchString(colorHex){return "",errors.New("bad caption color")}
-    for i,line:=range lines {
-        if line=="" {continue}
-        label:=fmt.Sprintf("caption-%02d.txt",i)
-        if err=os.WriteFile(filepath.Join(work,label),[]byte(line),0600);err!=nil{return "",err}
-        base+=carouselCaptionDrawText(fontName,label,colorHex,size,textX,textYAnchor+i*lineSpacing)
+    if s.Caption != "" {
+        font, ok := installedPopFont()
+        if !ok {
+            return "", errors.New("POP font not installed")
+        }
+        size, _, textY, _, err := segmentBodyLayout(s)
+        if err != nil {
+            return "", err
+        }
+        fontName := "localfont" + filepath.Ext(font)
+        if err := copyFileSimple(font, filepath.Join(work, fontName)); err != nil {
+            return "", err
+        }
+        // Center each line independently because drawtext left-aligns multiline text.
+        lines := strings.Split(s.Caption, "\n")
+        lineSpacing := int(math.Round(float64(size) * 1.2))
+        textYAnchor := carouselCaptionTop(s, textY, len(lines), lineSpacing)
+        focusX := 50.0
+        if s.Advanced && (s.Position == "custom" || s.Position == "") {
+            focusX = s.X
+        }
+        textX := fmt.Sprintf("(w*%.6f)-(text_w/2)", focusX/100)
+        colorHex := strings.TrimPrefix(s.Color, "#")
+        if !regexp.MustCompile("^[0-9a-fA-F]{6}$").MatchString(colorHex) {
+            return "", errors.New("bad caption color")
+        }
+        for i, line := range lines {
+            if line == "" {
+                continue
+            }
+            label := fmt.Sprintf("caption-%02d.txt", i)
+            if err := os.WriteFile(filepath.Join(work, label), []byte(line), 0600); err != nil {
+                return "", err
+            }
+            base += carouselCaptionDrawText(fontName, label, colorHex, size, textX, textYAnchor+i*lineSpacing)
+        }
     }
     base+="[outv]"
     temp:=filepath.Join(work,"carousel.mp4")

@@ -2,16 +2,21 @@ package main
 
 import "net/http"
 
-// A failed network check is not evidence of a newer release. Only an already
-// verified release can gate new work; existing queued/running work is untouched.
+// Install availability is separate from whether a verified startup reservation
+// or an accepted installation currently blocks new work.
 func (a *App) updateRequiredLocked() bool {
 	return a.latestRelease.BinaryURL != "" && compareRuntimeVersions(a.latestRelease.Version, appVersion) > 0
 }
 func (a *App) startupUpdateCheckingLocked() bool {
-	return a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
+	return appChannel != "stable" && a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
+}
+func (a *App) updateBlocksNewWorkLocked() bool {
+	a.expireStartupUpdateLocked()
+	return updateInProgress(a.state.AppUpdate.Status) || a.updateResumeVersion != "" ||
+		(appChannel != "stable" && a.updateRequiredLocked() && !a.updateDeferred)
 }
 func (a *App) newWorkBlockedLocked() bool {
-	return a.startupUpdateCheckingLocked() || a.stopping || updateInProgress(a.state.AppUpdate.Status) || (a.updateRequiredLocked() && !a.updateDeferred)
+	return a.startupUpdateCheckingLocked() || a.stopping || a.updateBlocksNewWorkLocked()
 }
 func (a *App) updateGateRequest(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != "POST" {

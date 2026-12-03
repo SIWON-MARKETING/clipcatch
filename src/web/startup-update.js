@@ -10,17 +10,19 @@
  const left=el('section'),right=el('section',null,'update-notes'),notes=el('pre'),link=el('a','전체 업데이트 안내');notes.id='updateReleaseNotes';link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;
  right.append(el('h2','이번 업데이트 안내'),notes,link);left.append(version,detail,bar,live,error,install,retry,quit);
  const columns=el('div',null,'update-columns');columns.append(left,right);d.append(tag,title,columns);document.body.append(d);
- // A compact notice protects real work; the existing mandatory dialog is
- // retained for clean starts. The server owns deferral across all tabs.
+ // The server owns reservations across all tabs.
  const smallCSS=el('style');smallCSS.textContent='#activeUpdateNotice{position:fixed;right:20px;bottom:20px;z-index:99990;width:min(390px,calc(100vw - 40px));box-sizing:border-box;background:#202b37;color:#edf3f7;border:1px solid #56677b;border-radius:12px;padding:14px;box-shadow:0 15px 45px #0007}#activeUpdateNotice[hidden]{display:none!important}#activeUpdateNotice p{font-size:12px;line-height:1.55;color:#c9d7e2;margin:8px 0;white-space:pre-line}#activeUpdateNotice .buttons{display:flex;gap:6px;flex-wrap:wrap}#activeUpdateNotice button{border:1px solid #526579;background:transparent;color:#e2ebef;border-radius:7px;padding:8px;font-size:11px;font-weight:700;cursor:pointer}#activeUpdateNotice button.primary{background:#d9ff57;color:#15210e;border-color:#d9ff57}#activeUpdateNotice button:disabled{opacity:.45;cursor:default}';document.head.append(smallCSS);
  const small=el('aside');small.id='activeUpdateNotice';small.hidden=true;small.setAttribute('role','status');
  const smallTitle=el('strong'),smallInfo=el('p'),smallError=el('p'),buttons=el('div',null,'buttons');
- const smallNow=el('button','지금 업데이트','primary'),smallLater=el('button','다음 실행 시 업데이트'),smallClose=el('button','닫기');
+ const smallNow=el('button','지금 업데이트','primary'),smallLater=el('button','다음 실행 시 업데이트'),smallClose=el('button','×');
+ smallClose.setAttribute('aria-label','닫기');
  smallNow.id='activeUpdateNow';smallLater.id='activeUpdateLater';smallClose.id='activeUpdateClose';
  for(const b of [smallNow,smallLater,smallClose])b.type='button';
  buttons.append(smallNow,smallLater,smallClose);small.append(smallTitle,smallInfo,smallError,buttons);document.body.append(small);
  const fullLater=el('button','다음 실행 시 업데이트','minor');fullLater.type='button';fullLater.hidden=true;fullLater.id='requiredUpdateLater';left.append(fullLater);
+ const workspace=document.querySelector('.wrap');
  let request=false,previousFocus=null,dismissed='',localError='',resumeRequested=false,desiredDraft=null,reportQueue=Promise.resolve();
+ let reservationDismissed=false,awaitingInstallState=false;
  d.addEventListener('cancel',e=>e.preventDefault());
  function hasDraft(){
   if(($('urlInput')?.value||'').trim())return true;
@@ -31,7 +33,7 @@
    return !!(v&&(String(v.body||'').trim()||v.start!=='00:00:00'||v.end!=='00:00:30'||v.advanced||v.size!==76||String(v.color||'').toLowerCase()!=='#ffffff'||v.position!=='auto'||v.gaussianBlur));
   }catch{return true;}
  }
- function busy(st){return Number(st?.active_tasks||0)>0||(st?.jobs||[]).some(j=>['queued','downloading'].includes(j.status));}
+ function busy(st){return !!st?.update_bridge_grace||Number(st?.active_tasks||0)>0||(st?.jobs||[]).some(j=>['queued','downloading'].includes(j.status));}
  function syncDraft(force=false){
   if(lastState?.channel==='test'||!window.clipcatchWorkspaceID||!window.clipcatchWorkspaceReady)return Promise.resolve();
   const draft=hasDraft();
@@ -48,16 +50,22 @@
   const dirty=lastState?.channel==='stable'&&hasDraft();
   if(auto&&dirty)return;
   if(dirty&&!window.confirm('입력 중인 문구·영상 구간·설정이 사라질 수 있어요. 지금 업데이트하고 다시 시작할까요?'))return;
+  const lockWorkspace=lastState?.channel==='stable'&&workspace;
   request=true;localError='';error.textContent='';smallError.textContent='';install.disabled=smallNow.disabled=true;
+  if(lockWorkspace)workspace.inert=true;
   try{
    if(lastState?.channel==='stable'){
     if(window.clipcatchWorkspaceID&&!window.clipcatchWorkspaceReady)throw Error('작업창 연결을 확인한 후 다시 시도해 줘.');
     await syncDraft(true);
    }
    await post('/api/install-app-update',{workspace_id:window.clipcatchWorkspaceID||'',confirm_drafts:!!dirty,auto_resume:!!auto});
+   awaitingInstallState=!!lockWorkspace;
    await poll();
-  }catch(e){localError=e.message||'업데이트 설치에 실패했어.';}
-  finally{request=false;if(lastState)draw(lastState);}
+  }catch(e){
+   if(auto&&e.status===409)resumeRequested=false;
+   else{localError=e.message||'업데이트 설치에 실패했어.';if(auto)await poll();}
+  }
+  finally{request=false;if(lockWorkspace&&!awaitingInstallState)workspace.inert=false;if(lastState)draw(lastState);}
  }
  window.clipcatchRequestUpdateInstall=()=>requestInstall(false);
  async function defer(){
@@ -69,24 +77,51 @@
  install.onclick=()=>requestInstall(false);
  smallNow.onclick=()=>requestInstall(false);
  smallLater.onclick=fullLater.onclick=defer;
- smallClose.onclick=()=>{dismissed=lastState?.app_update?.latest||'';small.hidden=true;};
+ smallClose.onclick=()=>{
+  small.hidden=true;
+  if(lastState?.update_deferred){
+   reservationDismissed=true;
+   void post('/api/dismiss-update-notice',{}).catch(()=>{});
+  }else dismissed=lastState?.app_update?.latest||'';
+ };
  retry.onclick=async()=>{retry.disabled=true;localError='';try{await post('/api/check-app-update');await poll();}catch(e){localError=e.message;}finally{retry.disabled=false;if(lastState)draw(lastState);}};
  quit.onclick=()=>$('quitBtn')?.click();
- function draw(st){
+ function draw(st,fresh=false){
   const u=st.app_update||{},status=u.status,checking=!!st.update_checking,required=!!st.update_required||['available','downloading','installing'].includes(status);
   const stable=st.channel!=='test',inProgress=['downloading','installing'].includes(status);
+  const startupInstall=stable&&st.update_startup_install;
+  const canDefer=stable&&!u.auto_failed;
   const isBusy=busy(st),dirty=stable&&hasDraft(),other=stable&&otherDraft(st),unknown=stable&&Number(st.update_unreported||0)>0;
   const available=required&&['available','error'].includes(status);
-  if(!required&&!checking){closeWall();small.hidden=true;dismissed='';localError='';return;}
-  if(stable&&st.update_deferred&&!inProgress){closeWall();small.hidden=true;return;}
-  const canInstall=available&&!checking&&!isBusy&&!other&&!unknown&&!request&&(!st.phase||st.phase==='ready');
+  const installReady=available&&!checking&&!isBusy&&!other&&!unknown&&(!st.phase||st.phase==='ready');
+  const autoReady=startupInstall&&st.update_resume&&status==='available'&&installReady&&!dirty&&window.clipcatchWorkspaceReady;
+  if(!autoReady)resumeRequested=false;
+  if((!required&&!checking)||(stable&&!startupInstall&&!available&&!inProgress&&!st.update_deferred)){
+   closeWall();small.hidden=true;dismissed='';localError='';return;
+  }
+  const canInstall=installReady&&!request;
+  const workWait='진행 중인 작업이 끝나면 업데이트할 수 있어요.';
+  const workspaceWait='다른 작업창의 편집 상태를 확인하고 있어요. 안전한 상태에서만 설치할 수 있어요.';
   // Set disabled even when the full dialog is hidden, including for old tests.
   install.disabled=!canInstall;smallNow.disabled=!canInstall;
-  if(stable&&!inProgress&&available&&(isBusy||dirty)){
+  if(stable&&st.update_deferred&&!inProgress){
+   closeWall();
+   smallTitle.textContent='새 버전이 준비됐어요. 다음에 켤 때 자동으로 업데이트돼요.';
+   smallInfo.textContent=isBusy?workWait:other||unknown?workspaceWait:st.phase&&st.phase!=='ready'?'도구 준비 후 다시 시도해 줘.':request?'업데이트 요청을 확인하고 있어요.':'새 버전을 확인하고 있어요.';
+   smallInfo.hidden=canInstall;smallLater.hidden=true;smallClose.hidden=false;
+   smallError.textContent=localError||(status==='error'?u.detail||'':'');
+   smallError.hidden=!smallError.textContent;
+   smallNow.textContent='지금 업데이트';
+   small.hidden=(reservationDismissed||!!st.update_notice_dismissed)&&!localError;
+   return;
+  }
+  if(stable&&!inProgress&&available&&(!startupInstall||isBusy||dirty)){
    closeWall();
    smallTitle.textContent='클립캐치 '+(u.latest||'')+' 업데이트';
-   smallInfo.textContent=isBusy?'진행 중인 작업은 계속돼요. 작업을 끝낸 뒤 설치하거나 다음 실행으로 미뤄 주세요.':other?'다른 작업창에도 미저장 내용이 있어요. 작업을 마치거나 다음 실행으로 미뤄 주세요.':'입력 중인 내용은 그대로 편집할 수 있어요. 현재 작업을 제작하려면 다음 실행 시 업데이트를 선택해 주세요.';
+   smallInfo.textContent=isBusy?workWait:other||unknown?workspaceWait:dirty?'입력 중인 내용은 그대로 편집할 수 있어요.':'지금 업데이트할 수 있어요.';
    smallError.textContent=localError||(status==='error'?u.detail||'':'');
+   smallInfo.hidden=smallClose.hidden=false;smallError.hidden=!smallError.textContent;
+   smallLater.hidden=!canDefer;
    smallNow.textContent=isBusy?'작업 완료 후 업데이트':'지금 업데이트';
    smallLater.disabled=request;small.hidden=dismissed===u.latest&&!localError;
    return;
@@ -102,17 +137,25 @@
   install.textContent=isBusy?'진행 중인 작업 완료 대기':status==='downloading'?'업데이트 다운로드 '+Math.round(u.percent||0)+'%':status==='installing'?'교체 및 재시작 중':'업데이트 후 다시 시작';
   bar.hidden=!inProgress;bar.value=u.percent||0;
   retry.hidden=checking||inProgress;quit.disabled=inProgress;
-  fullLater.hidden=!(stable&&available&&(other||unknown));fullLater.disabled=request;
+  fullLater.hidden=!(canDefer&&available&&(other||unknown));fullLater.disabled=request;
   error.textContent=localError||(status==='error'?u.detail||'업데이트를 다시 시도해 주세요.':'');
   live.replaceChildren();for(const j of active.slice(0,5)){const row=el('div',(j.title||'작업')+' · '+Math.round(j.percent||0)+'%','live-job');const cancel=el('button','취소','minor');cancel.onclick=async()=>{try{await post('/api/cancel-download',{id:j.id});await poll();}catch(e){error.textContent=e.message;}};row.append(cancel);live.append(row);}
   if(!d.open){previousFocus=document.activeElement;d.showModal();(install.disabled?quit:install).focus();}
   // Only the backend may report a reservation from a NEW app process. A
   // refresh or another tab in the same deferred process cannot auto-install.
-  if(stable&&st.update_resume&&status==='available'&&canInstall&&!dirty&&!resumeRequested&&window.clipcatchWorkspaceReady){
+  if(fresh&&autoReady&&!request&&!resumeRequested){
    resumeRequested=true;void requestInstall(true);
   }
  }
- const previous=render;render=function(st){previous(st);if(st){void syncDraft().catch(()=>{});draw(st);}};if(lastState)draw(lastState);
+ const previous=render;render=function(st){
+  const fresh=st!==lastState;
+  previous(st);
+  if(!st)return;
+  if(awaitingInstallState&&['downloading','installing','error'].includes(st.app_update?.status)){
+   awaitingInstallState=false;if(!request)workspace.inert=false;
+  }
+  void syncDraft().catch(()=>{});draw(st,fresh);
+ };if(lastState)draw(lastState);
  window.addEventListener('clipcatch-workspace-ready',()=>{desiredDraft=null;void syncDraft(true).then(()=>poll()).catch(()=>{});});
  for(const type of ['input','change','click','keyup','pointerup']){
   document.addEventListener(type,()=>{queueMicrotask(()=>{void syncDraft().catch(()=>{});if(lastState)draw(lastState);});});

@@ -15,6 +15,6 @@ func hiddenCommandContext(ctx context.Context, name string, args ...string) *exe
 	c := exec.CommandContext(ctx, name, args...)
 	hideProcessWindow(c)
 	c.WaitDelay = 3 * time.Second
-	configureProcessCancellation(c)
+	configureProcessCancellation(c, nil)
 	return c
 }

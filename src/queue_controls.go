@@ -19,9 +19,10 @@ func (a *App) trimHistoryLocked() {
 	protected := a.qualityWorkspaceJobsLocked()
 	kept := a.state.Jobs[:0]
 	terminalCount := 0
+	now := time.Now()
 	for _, job := range a.state.Jobs {
-		finished := (job.Status == "done" || job.Status == "error" || job.Status == "cancelled") && a.activeRuns[job.ID] == nil
-		if finished && !protected[job.ID] {
+		finished := terminalJobStatus(job.Status) && a.activeRuns[job.ID] == nil
+		if finished && !protected[job.ID] && now.Sub(job.BridgeFinishedAt) >= bridgeV1ResultGrace {
 			if terminalCount >= historyLimit {
 				continue
 			}
@@ -219,6 +220,7 @@ func (a *App) cancelDownloadHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		found = true
 		j.Status = "cancelled"
+		j.recordBridgeFinish()
 		j.Detail = "사용자가 작업을 취소했습니다."
 		j.Speed, j.ETA = "", ""
 		if run := a.activeRuns[input.ID]; run != nil {
@@ -254,7 +256,7 @@ func (a *App) retryFailedHandler(w http.ResponseWriter, r *http.Request) {
 	var queued []string
 	var skipped int
 	for _, j := range a.state.Jobs {
-		if j.Status != "error" || j.Task == "quality" || j.Task == "quality-engine" {
+		if j.Status != "error" || j.BridgeKey != "" || j.Task == "quality" || j.Task == "quality-engine" {
 			continue
 		}
 		key := downloadJobKey(j)

@@ -32,10 +32,11 @@ type updateHint struct {
 }
 
 type updateCheckHooks struct {
-	now       func() time.Time
-	probe     func(context.Context) (updateHint, error)
-	fetch     func(context.Context) (verifiedRelease, error)
-	newTicker func(time.Duration) (<-chan time.Time, func())
+	now           func() time.Time
+	probe         func(context.Context) (updateHint, error)
+	fetch         func(context.Context) (verifiedRelease, error)
+	newTicker     func(time.Duration) (<-chan time.Time, func())
+	installTarget func() (string, error)
 }
 
 type updateCheckState struct {
@@ -49,16 +50,17 @@ type updateCheckState struct {
 }
 
 type appUpdateCheck struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	generation uint64
-	automatic  bool
-	startup    bool
-	trial      bool
-	started    time.Time
-	known      verifiedRelease
-	lastHint   string
-	hooks      updateCheckHooks
+	ctx         context.Context
+	cancel      context.CancelFunc
+	generation  uint64
+	automatic   bool
+	startup     bool
+	reservation string
+	trial       bool
+	started     time.Time
+	known       verifiedRelease
+	lastHint    string
+	hooks       updateCheckHooks
 }
 
 type updateRetryError struct {
@@ -136,6 +138,15 @@ func (a *App) updateCheckHooksLocked() updateCheckHooks {
 	if hooks.fetch == nil {
 		hooks.fetch = fetchLatestReleaseContext
 	}
+	if hooks.newTicker == nil {
+		hooks.newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
+			t := time.NewTicker(interval)
+			return t.C, t.Stop
+		}
+	}
+	if hooks.installTarget == nil {
+		hooks.installTarget = runningAppUpdateTarget
+	}
 	return hooks
 }
 
@@ -152,10 +163,18 @@ func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, str
 	}
 	hooks := a.updateCheckHooksLocked()
 	now := hooks.now()
+	reservation := a.startupReservation
+	a.startupReservation = ""
 	if now.Before(a.updateCheck.nextServerCheck) {
+		if appChannel == "stable" && (initial || reservation != "") {
+			a.requireStartupCheck = false
+			if a.state.AppUpdate.Status == "checking" {
+				a.state.AppUpdate = UpdateInfo{Status: "error", Detail: "업데이트 서버가 잠시 후 다시 확인하도록 요청했어요."}
+			}
+		}
 		return nil, "server_cooldown"
 	}
-	if automatic && now.Before(a.updateCheck.nextAutomatic) {
+	if automatic && reservation == "" && now.Before(a.updateCheck.nextAutomatic) {
 		if initial {
 			a.requireStartupCheck = false
 		}
@@ -165,7 +184,7 @@ func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, str
 	a.updateCheck.generation++
 	a.updateCheck.running = true
 	a.updateCheck.cancel = cancel
-	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck, trial: isTrialBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
+	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck || reservation != "", reservation: reservation, trial: isTrialBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
 	if !automatic || check.startup {
 		a.state.AppUpdate = UpdateInfo{Status: "checking", Latest: a.latestRelease.Version, Notes: a.latestRelease.Notes, ReleaseURL: a.latestRelease.ReleaseURL, Detail: "프로그램 새 버전을 확인하는 중"}
 	}
@@ -237,6 +256,7 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 			a.updateCheck.nextServerCheck = retryErr.retryAt
 		}
 		if !check.automatic || check.startup {
+			a.updateResumeVersion = ""
 			status, detail := "error", "업데이트 확인 실패: "+err.Error()
 			if !a.updateRequiredLocked() {
 				if errors.Is(err, errNoTrialRelease) {
@@ -246,6 +266,9 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 				}
 			}
 			a.state.AppUpdate = UpdateInfo{Status: status, Detail: detail, Latest: a.latestRelease.Version, Notes: a.latestRelease.Notes, ReleaseURL: a.latestRelease.ReleaseURL}
+			if appChannel == "stable" && a.updateRequiredLocked() && a.autoUpdateFailed(a.latestRelease.Version) {
+				a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
+			}
 		}
 		return
 	}
@@ -264,6 +287,7 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 	preserve := check.automatic && rel.Version == a.latestRelease.Version && (a.state.AppUpdate.Status == "available" || a.state.AppUpdate.Status == "error")
 	a.latestRelease = rel
 	a.saveRequiredUpdate(rel)
+	defer a.reserveDiscoveredAppUpdateLocked(check.reservation)
 	if preserve {
 		a.state.AppUpdate.Latest, a.state.AppUpdate.Notes, a.state.AppUpdate.ReleaseURL = rel.Version, rel.Notes, rel.ReleaseURL
 		return
@@ -372,20 +396,14 @@ func (a *App) saveRequiredUpdate(r verifiedRelease) {
 }
 func (a *App) watchAppUpdates() {
 	a.checkAppUpdate()
-	// No stable background ticker, sleeping update goroutine or idle requests.
+	// Stable builds do not check for new releases on a timer.
 	if !isTrialBuild() {
 		return
 	}
 	interval := trialUpdateInterval
 	a.mu.Lock()
-	newTicker := a.updateHooks.newTicker
+	newTicker := a.updateCheckHooksLocked().newTicker
 	a.mu.Unlock()
-	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			t := time.NewTicker(interval)
-			return t.C, t.Stop
-		}
-	}
 	ticks, stop := newTicker(interval)
 	defer stop()
 	for {

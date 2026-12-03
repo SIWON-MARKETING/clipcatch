@@ -120,13 +120,15 @@ with sync_playwright() as p:
     expect(page.locator("#redditCookieFile")).to_be_visible()
     page.locator("#settingsPanel>summary").click()
 
-    # The required-update modal must remain reachable even with settings collapsed.
+    # A verified startup reservation can open the modal with settings collapsed.
     state["update_required"] = True
+    state["update_startup_install"] = True
     state["app_update"] = {"status": "available", "latest": "99.0.0"}
     page.evaluate("st=>render(st)", state)
     expect(page.locator("#requiredUpdateDialog")).to_be_visible()
     expect(page.locator("#requiredUpdateInstall")).to_be_enabled()
     state["update_required"] = False
+    state["update_startup_install"] = False
     state["app_update"] = {"status": "current"}
     state["channel"] = "test"
     page.evaluate("st=>render(st)", state)

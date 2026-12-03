@@ -12,6 +12,7 @@ hashes={'1.9.9':'68c61e89bac6ac465822cb7521b9821d49bffcdcc346c88c43cef183a323fc5
 hashes['2.0.0']='dd7a433e07d8ec3ac2b1eb4ef1917b3c427263b01210a949e68995880399b996'
 old=root/'old.exe';url=f'https://github.com/SIWON-MARKETING/clipcatch/releases/download/v{old_version}/ClipCatch.exe'
 hashes['2.0.1']='58d2bc37a1faab688b0bb05e8a03ea20dd2052c7af48e9a6e58c783438ae0098'
+hashes['2.1.0']='7ee9b059d99fc87c144e3cd032ff81529370c6d03d7ae5dbde1bb9448faebcc6'
 expected=hashes[old_version]
 for attempt in range(3):
  try:

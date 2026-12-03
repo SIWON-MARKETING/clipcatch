@@ -271,6 +271,7 @@
       const res = await resp.json();
       if (!resp.ok) {
         const err=new Error(res.error || '작업을 처리하지 못했습니다');
+        err.status=resp.status;
         if (Array.isArray(res.duplicates)) err.duplicates=res.duplicates;
         throw err;
       }
@@ -431,7 +432,7 @@
       const more=$('historyMore');
       more.classList.toggle('hidden',older.length===0);
       toText($('historyCount'),'전체 '+jobs.length+'개');
-      const failCount=jobs.filter(j=>j.status==='error').length;
+      const failCount=jobs.filter(j=>j.status==='error'&&!j.bridge_key).length;
       $('retryFailed').classList.toggle('hidden',failCount===0);
       $('retryFailed').disabled=failCount===0;
       toText($('retryFailed'),'실패 '+failCount+'개 다시 시도');
@@ -489,9 +490,11 @@
       const upd=st.app_update||{};
       const receipt=st.update_receipt||null;
       const us=upd.status||'';
+      const reserved=st.update_deferred&&!['downloading','installing'].includes(us);
       $('checkAppUpdate').disabled=['downloading','installing'].includes(us);
       $('updateEngineStable').disabled=st.phase!=='ready';
       if(updateRequestError){showUpdateFeedback(updateRequestError,'error');}
+      else if(reserved&&updateMode!=='engine'){$('updateFeedback').classList.add('hidden');}
       else if(updateMode==='program' || (!updateMode && ['available','error'].includes(us))){
         const v=upd.latest||st.version||uiVersion;
         if(us==='checking')showUpdateFeedback('ClipCatch 새 버전을 확인하는 중...','working');
@@ -512,7 +515,7 @@
         else if(m==='yt-dlp 업데이트 완료')showUpdateFeedback('영상 엔진 업데이트 완료 · 최신 다운로드 엔진을 사용 중이야.','success');
         else if(m==='업데이트 실패')showUpdateFeedback('영상 엔진 업데이트 실패 · '+er,'error');
       }
-      const updateVisible=['available','downloading','installing','error'].includes(us);
+      const updateVisible=!reserved&&['available','downloading','installing','error'].includes(us);
       $('appUpdate').classList.toggle('hidden',!updateVisible);
       toText($('appUpdateVersion'),upd.latest?'NEW VERSION '+upd.latest:'CLIPCATCH UPDATE');
       toText($('appUpdateStatus'),({available:'새 버전이 있어',downloading:'새 버전 다운로드 중',installing:'업데이트 설치 및 재시작 중',error:'업데이트 확인에 문제가 있어'})[us]||'');

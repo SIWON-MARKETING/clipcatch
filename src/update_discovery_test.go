@@ -117,8 +117,8 @@ func TestStartupUpdateCheckAlwaysReleasesCheckingGate(t *testing.T) {
 				}
 				return rel, nil
 			}
-			if !a.newWorkBlockedLocked() {
-				t.Fatal("startup gate missing")
+			if a.newWorkBlockedLocked() {
+				t.Fatal("stable work must wait for no unverified update")
 			}
 			a.checkAppUpdate()
 			if a.requireStartupCheck || a.startupUpdateCheckingLocked() || a.newWorkBlockedLocked() || a.updateCheck.running {
@@ -161,6 +161,9 @@ func TestAutomaticDiscoveryQuietUntilReleaseVerification(t *testing.T) {
 	<-done
 	if a.state.AppUpdate.Status != "available" || !a.updateRequiredLocked() || a.latestRelease != next {
 		t.Fatal("verified update not shown", a.state.AppUpdate)
+	}
+	if !a.updateDeferred || a.newWorkBlockedLocked() {
+		t.Fatal("a verified update discovered during work must be deferred")
 	}
 	if a.state.Jobs[0].Status != "downloading" || a.state.Jobs[0].Detail != "working" {
 		t.Fatal("active job changed")
@@ -589,6 +592,9 @@ func TestTrialAutomaticDiscoveryNeverUsesStableHint(t *testing.T) {
 	runDiscovery(t, a)
 	if probes != 0 || fetches != 1 || a.latestRelease != rel || a.state.AppUpdate.Status != "available" {
 		t.Fatal("trial channel crossed", probes, fetches, a.state.AppUpdate)
+	}
+	if a.updateDeferred || !a.newWorkBlockedLocked() {
+		t.Fatal("trial updates must still use the existing gate")
 	}
 	if a.updateCheck.nextAutomatic.Sub(start) != 15*time.Minute {
 		t.Fatal("trial API cadence changed")

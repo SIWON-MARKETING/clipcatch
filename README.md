@@ -155,7 +155,8 @@ The extension prefers a media manifest actually observed on the current post. It
 cd src
 go test ./...
 go vet ./...
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w -H windowsgui -X main.appVersion=1.7.0' -o ../ClipCatch.exe .
+version="$(tr -d '\r\n ' < ../VERSION)"
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui -X main.appVersion=$version" -o ../ClipCatch.exe .
 ```
 
-Publish by changing the root `VERSION` to `1.7.0` and committing all matching source code to `main`. GitHub Actions compiles a Windows binary, runs tests and publishes a new release with SHA-256 sums. Never commit login cookies or raw client logs.
+Update the root `VERSION`, the app version and the matching `docs/releases/vX.Y.Z.md` together. After merging to `main`, GitHub Actions builds and tests the Windows binary, then publishes the version tag and release with SHA-256 sums. Never commit login cookies or raw client logs.
