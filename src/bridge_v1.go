@@ -16,13 +16,14 @@ import (
 )
 
 const (
-	bridgeV1Origin      = "https://n-f6a7nwpnid3wtwnp55otlgtgnmq6kwy253hryni-0lu-script.googleusercontent.com"
 	bridgeV1StatusPath  = "/api/bridge/v1/status"
 	bridgeV1JobPath     = "/api/bridge/v1/job"
 	bridgeV1ResultGrace = 90 * time.Second
 	bridgeV1PendingMax  = 20
 	bridgeV1FontTTL     = 4 * time.Second
 )
+
+var bridgeV1OriginRE = regexp.MustCompile(`^https://n-f6a7nwpnid3wtwnp55otlgtgnmq6kwy253hryni-[0-9]{1,2}lu-script\.googleusercontent\.com$`)
 
 func (a *App) serveBridgeV1(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != bridgeV1StatusPath && r.URL.Path != bridgeV1JobPath {
@@ -33,7 +34,7 @@ func (a *App) serveBridgeV1(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	origins := r.Header.Values("Origin")
-	if len(origins) != 1 || origins[0] != bridgeV1Origin {
+	if len(origins) != 1 || !bridgeV1OriginRE.MatchString(origins[0]) {
 		writeBridgeV1Error(w, http.StatusForbidden, "FORBIDDEN", "허용된 브릿지 주소에서 다시 시도해 줘.")
 		return true
 	}

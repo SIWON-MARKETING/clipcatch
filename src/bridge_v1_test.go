@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-const bridgeVideo = "https://www.youtube.com/watch?v=XXXXXXXXXXX"
+const (
+	bridgeVideo    = "https://www.youtube.com/watch?v=XXXXXXXXXXX"
+	bridgeV1Origin = "https://n-f6a7nwpnid3wtwnp55otlgtgnmq6kwy253hryni-0lu-script.googleusercontent.com"
+)
 
 func bridgeTestApp(t *testing.T) *App {
 	t.Helper()
@@ -95,11 +98,20 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 		{"missing", nil},
 		{"null", []string{"null"}},
 		{"different", []string{"https://n-other-0lu-script.googleusercontent.com"}},
-		{"suffix", []string{bridgeV1Origin + ".invalid"}},
-		{"uppercase", []string{strings.ToUpper(bridgeV1Origin)}},
+		{"suffix", []string{bridgeV1Origin + ".example.org"}},
+		{"uppercase host", []string{"https://" + strings.ToUpper(strings.TrimPrefix(bridgeV1Origin, "https://"))}},
+		{"http", []string{strings.Replace(bridgeV1Origin, "https://", "http://", 1)}},
+		{"port", []string{bridgeV1Origin + ":443"}},
 		{"trailing slash", []string{bridgeV1Origin + "/"}},
+		{"path", []string{bridgeV1Origin + "/bridge"}},
+		{"user info", []string{strings.Replace(bridgeV1Origin, "https://", "https://user@", 1)}},
+		{"three digits", []string{strings.Replace(bridgeV1Origin, "-0lu-", "-100lu-", 1)}},
+		{"no digits", []string{strings.Replace(bridgeV1Origin, "-0lu-", "-lu-", 1)}},
+		{"non-digit", []string{strings.Replace(bridgeV1Origin, "-0lu-", "-xlu-", 1)}},
+		{"negative", []string{strings.Replace(bridgeV1Origin, "-0lu-", "--1lu-", 1)}},
 		{"joined", []string{bridgeV1Origin + ", " + bridgeV1Origin}},
 		{"repeated", []string{bridgeV1Origin, bridgeV1Origin}},
+		{"different repeated", []string{bridgeV1Origin, strings.Replace(bridgeV1Origin, "-0lu-", "-1lu-", 1)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, method := range []string{"GET", "POST", "OPTIONS"} {
@@ -178,6 +190,41 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 		if w := bridgeLocalPost(a, path, body); w.Code != 404 {
 			t.Errorf("TEST2 local POST %s: %d", path, w.Code)
 		}
+	}
+}
+
+func TestBridgeV1AccountOrigins(t *testing.T) {
+	a := bridgeTestApp(t)
+	accounts := []string{"0", "1", "12"}
+	for i, account := range accounts {
+		t.Run(account+"lu", func(t *testing.T) {
+			origin := strings.Replace(bridgeV1Origin, "-0lu-", "-"+account+"lu-", 1)
+			for _, tc := range []struct {
+				method, path string
+				status       int
+			}{
+				{http.MethodGet, bridgeV1StatusPath, http.StatusOK},
+				{http.MethodOptions, bridgeV1StatusPath, http.StatusNoContent},
+				{http.MethodOptions, bridgeV1JobPath, http.StatusNoContent},
+				{http.MethodPost, bridgeV1JobPath, http.StatusAccepted},
+			} {
+				var body string
+				if tc.method == http.MethodPost {
+					body = bridgeBody(bridgeVideo, i, i+1, "")
+				}
+				r := httptest.NewRequest(tc.method, "http://127.0.0.1:8765"+tc.path, strings.NewReader(body))
+				r.Header.Set("Origin", origin)
+				r.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				a.serveHTTP(w, r)
+				if w.Code != tc.status || w.Header().Get("Access-Control-Allow-Origin") != origin || w.Header().Get("Vary") != "Origin" {
+					t.Errorf("%s %s from %s: want %d with matching CORS, got %d %v", tc.method, tc.path, origin, tc.status, w.Code, w.Header())
+				}
+			}
+		})
+	}
+	if len(a.state.Jobs) != len(accounts) || len(a.queue) != len(accounts) {
+		t.Fatal("each accepted origin must be able to enqueue a job")
 	}
 }
 
