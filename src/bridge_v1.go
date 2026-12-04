@@ -24,6 +24,7 @@ const (
 	bridgeV1ResultPath  = "/api/bridge/v1/result"
 	bridgeV1WebOrigin   = "https://owned.siwonai.ai"
 	bridgeV1ResultGrace = 90 * time.Second
+	bridgeV1SendTimeout = 2 * time.Minute
 	bridgeV1PendingMax  = 20
 	bridgeV1FontTTL     = 4 * time.Second
 )
@@ -340,14 +341,58 @@ func (a *App) bridgeV1Result(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := os.Lstat(job.File)
-	if err == nil && info.Mode().IsRegular() && info.Size() > 0 && strings.EqualFold(filepath.Ext(job.File), ".mp4") {
-		file, err := os.Open(job.File)
-		if err == nil {
-			defer file.Close()
-			w.Header().Set("Content-Type", "video/mp4")
-			http.ServeContent(w, r, "", time.Time{}, file)
-			return
-		}
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || !strings.EqualFold(filepath.Ext(job.File), ".mp4") {
+		writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "완료된 MP4 파일을 찾지 못했어.")
+		return
 	}
-	writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "완료된 MP4 파일을 찾지 못했어.")
+	file, err := os.Open(job.File)
+	if err != nil {
+		writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "완료된 MP4 파일을 찾지 못했어.")
+		return
+	}
+	defer file.Close()
+
+	a.mu.Lock()
+	if a.stopping || updateInProgress(a.state.AppUpdate.Status) {
+		a.mu.Unlock()
+		writeBridgeV1Error(w, http.StatusConflict, "BLOCKED", "업데이트나 종료가 진행 중이야. 잠시 후 다시 시도해 줘.")
+		return
+	}
+	a.bridgeTransfers++
+	a.mu.Unlock()
+	sent := false
+	defer func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.bridgeTransfers--
+		if sent {
+			a.bridgeResultSentAt = time.Now()
+			if !a.stopping && len(a.workspaceStreams) == 0 {
+				a.armWorkspaceIdleLocked(bridgeV1ResultGrace)
+			}
+		}
+	}()
+
+	controller := http.NewResponseController(w)
+	if err := controller.SetWriteDeadline(time.Now().Add(bridgeV1SendTimeout)); err != nil {
+		writeBridgeV1Error(w, http.StatusInternalServerError, "TRANSFER_FAILED", "결과 영상 전송을 시작하지 못했어.")
+		return
+	}
+	defer controller.SetWriteDeadline(time.Time{})
+	w.Header().Set("Content-Type", "video/mp4")
+	response := &bridgeV1ResultResponse{ResponseWriter: w}
+	http.ServeContent(response, r, "", time.Time{}, file)
+	// Keep the task active through the last buffered write.
+	sent = controller.Flush() == nil && r.Context().Err() == nil &&
+		(response.status == http.StatusOK || response.status == http.StatusPartialContent)
+}
+
+type bridgeV1ResultResponse struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *bridgeV1ResultResponse) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
 }

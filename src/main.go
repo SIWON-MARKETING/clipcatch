@@ -145,6 +145,8 @@ type App struct {
 	server              *http.Server
 	activeRuns          map[string]*jobExecution
 	bridgeFont          bridgeV1FontCache
+	bridgeTransfers     int
+	bridgeResultSentAt  time.Time
 	workerStop          chan struct{}
 	workerOnce          sync.Once
 	stopOnce            sync.Once

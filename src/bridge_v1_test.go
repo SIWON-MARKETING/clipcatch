@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -263,33 +264,56 @@ func TestBridgeV1Result(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.mutateJob(id, func(j *Job) { j.Status, j.File = "done", file })
+	s := bridgeResultTestServer(t, a, a.serveHTTP)
 	for _, tc := range []struct {
-		origin string
-		status int
+		origin, byteRange, body string
+		status                  int
 	}{
-		{"https://owned.siwonai.ai", http.StatusOK},
-		{bridgeV1Origin, http.StatusOK},
-		{"https://example.com", http.StatusForbidden},
+		{"https://owned.siwonai.ai", "", contents, http.StatusOK},
+		{bridgeV1Origin, "", contents, http.StatusOK},
+		{"https://owned.siwonai.ai", "bytes=4-10", "fixture", http.StatusPartialContent},
 	} {
-		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765"+result, nil)
-		r.Header.Set("Origin", tc.origin)
-		w := httptest.NewRecorder()
-		a.serveHTTP(w, r)
-		h := w.Header()
-		if tc.status == http.StatusForbidden {
-			bridgeError(t, w, tc.status, "FORBIDDEN")
-			if h.Get("Access-Control-Allow-Origin") != "" {
-				t.Fatal("rejected result request set CORS")
-			}
-		} else if w.Code != tc.status || w.Body.String() != contents || h.Get("Content-Type") != "video/mp4" ||
+		resp := bridgeResultTestGET(t, s, result, tc.origin, tc.byteRange)
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		h := resp.Header
+		if err != nil || resp.StatusCode != tc.status || string(body) != tc.body || h.Get("Content-Type") != "video/mp4" ||
 			h.Get("Access-Control-Allow-Origin") != tc.origin || h.Get("Vary") != "Origin" || h.Get("Cache-Control") != "no-store" {
-			t.Errorf("result from %s: %d %v %q", tc.origin, w.Code, h, w.Body.String())
+			t.Errorf("result from %s: %d %v %q (%v)", tc.origin, resp.StatusCode, h, body, err)
 		}
+		if tc.byteRange != "" && h.Get("Content-Range") != "bytes 4-10/17" {
+			t.Errorf("unexpected content range: %q", h.Get("Content-Range"))
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765"+result, nil)
+	r.Header.Set("Origin", "https://example.com")
+	w := httptest.NewRecorder()
+	a.serveHTTP(w, r)
+	bridgeError(t, w, http.StatusForbidden, "FORBIDDEN")
+	if w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("rejected result request set CORS")
 	}
 	for _, query := range []string{"", "?path=completed.mp4", "?id=..%2F" + id, "?id=..%5C" + id, "?id=" + id + "&id=1-2", "?id=" + id + "&path=completed.mp4"} {
 		bridgeError(t, bridgeRequest(a, http.MethodGet, bridgeV1ResultPath+query, ""), http.StatusBadRequest, "BAD_REQUEST")
 	}
 	bridgeError(t, bridgeRequest(a, http.MethodGet, bridgeV1ResultPath+"?id=1-2", ""), http.StatusNotFound, "NOT_FOUND")
+	t.Run("symlink", func(t *testing.T) {
+		link := filepath.Join(t.TempDir(), "symlink.mp4")
+		if err := os.Symlink(file, link); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skipf("Windows symlink privilege unavailable: %v", err)
+			}
+			t.Fatal(err)
+		}
+		a.mutateJob(id, func(j *Job) { j.File = link })
+		t.Cleanup(func() { a.mutateJob(id, func(j *Job) { j.File = file }) })
+		bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusNotFound, "NOT_FOUND")
+	})
+	a.mutateJob(id, func(j *Job) { j.Status = "error" })
+	bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusConflict, "NOT_READY")
+	a.mutateJob(id, func(j *Job) { j.Status, j.File = "done", "" })
+	bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusNotFound, "NOT_FOUND")
+	a.mutateJob(id, func(j *Job) { j.File = file })
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
