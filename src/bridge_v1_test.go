@@ -112,6 +112,12 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 		{"joined", []string{bridgeV1Origin + ", " + bridgeV1Origin}},
 		{"repeated", []string{bridgeV1Origin, bridgeV1Origin}},
 		{"different repeated", []string{bridgeV1Origin, strings.Replace(bridgeV1Origin, "-0lu-", "-1lu-", 1)}},
+		{"web suffix", []string{"https://owned.siwonai.ai.example.com"}},
+		{"web HTTP", []string{"http://owned.siwonai.ai"}},
+		{"web trailing slash", []string{"https://owned.siwonai.ai/"}},
+		{"web uppercase", []string{"https://Owned.siwonai.ai"}},
+		{"web port", []string{"https://owned.siwonai.ai:443"}},
+		{"web repeated", []string{"https://owned.siwonai.ai", bridgeV1Origin}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, method := range []string{"GET", "POST", "OPTIONS"} {
@@ -135,7 +141,7 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{bridgeV1StatusPath, bridgeV1JobPath} {
+	for _, path := range []string{bridgeV1StatusPath, bridgeV1JobPath, bridgeV1ResultPath} {
 		w := bridgeRequest(a, "OPTIONS", path, "")
 		h := w.Header()
 		if w.Code != 204 || w.Body.Len() != 0 ||
@@ -180,7 +186,7 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 		t.Fatal("stable uses a non-production port")
 	}
 	appChannel = "test"
-	for _, path := range []string{bridgeV1StatusPath, bridgeV1JobPath} {
+	for _, path := range []string{bridgeV1StatusPath, bridgeV1JobPath, bridgeV1ResultPath} {
 		for _, method := range []string{"GET", "OPTIONS", "POST"} {
 			w = bridgeRequest(a, method, path, body)
 			if w.Code != 404 || w.Header().Get("Access-Control-Allow-Origin") != "" {
@@ -191,6 +197,108 @@ func TestBridgeV1HTTPBoundary(t *testing.T) {
 			t.Errorf("TEST2 local POST %s: %d", path, w.Code)
 		}
 	}
+}
+
+func TestBridgeV1WebOrigin(t *testing.T) {
+	a := bridgeTestApp(t)
+	const origin = "https://owned.siwonai.ai"
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodGet, bridgeV1StatusPath, http.StatusOK},
+		{http.MethodPost, bridgeV1JobPath, http.StatusAccepted},
+		{http.MethodOptions, bridgeV1JobPath, http.StatusNoContent},
+		{http.MethodOptions, bridgeV1ResultPath, http.StatusNoContent},
+	} {
+		var body string
+		if tc.method == http.MethodPost {
+			body = bridgeBody(bridgeVideo, 0, 3, "")
+		}
+		r := httptest.NewRequest(tc.method, "http://127.0.0.1:8765"+tc.path, strings.NewReader(body))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		if tc.method == http.MethodOptions {
+			r.Header.Set("Access-Control-Request-Private-Network", "true")
+		}
+		w := httptest.NewRecorder()
+		a.serveHTTP(w, r)
+		h := w.Header()
+		if w.Code != tc.status || h.Get("Access-Control-Allow-Origin") != origin || h.Get("Vary") != "Origin" {
+			t.Errorf("%s %s: want %d with CORS, got %d %v", tc.method, tc.path, tc.status, w.Code, h)
+			continue
+		}
+		switch tc.method {
+		case http.MethodOptions:
+			if w.Body.Len() != 0 || h.Get("Access-Control-Allow-Methods") != "GET, POST" ||
+				h.Get("Access-Control-Allow-Headers") != "Content-Type" || h.Get("Access-Control-Max-Age") != "600" ||
+				h.Get("Content-Type") != "application/json; charset=utf-8" || h.Get("Access-Control-Allow-Private-Network") != "" {
+				t.Errorf("%s preflight differs from the bridge: %v", tc.path, h)
+			}
+		case http.MethodPost:
+			job := a.getJob(bridgeAccept(t, w).ID)
+			if job == nil || job.Segment == nil || job.Segment.Caption != "" {
+				t.Fatal("empty caption was not queued")
+			}
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765/api/state", nil)
+	r.Header.Set("Origin", origin)
+	w := httptest.NewRecorder()
+	a.serveHTTP(w, r)
+	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("existing API CORS changed: %d %v", w.Code, w.Header())
+	}
+}
+
+func TestBridgeV1Result(t *testing.T) {
+	a := bridgeTestApp(t)
+	id := bridgeAccept(t, bridgeRequest(a, http.MethodPost, bridgeV1JobPath, bridgeBody(bridgeVideo, 0, 3, ""))).ID
+	result := bridgeV1ResultPath + "?id=" + id
+	bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusConflict, "NOT_READY")
+
+	const contents = "MP4 fixture bytes"
+	file := filepath.Join(t.TempDir(), "completed clip.mp4")
+	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.mutateJob(id, func(j *Job) { j.Status, j.File = "done", file })
+	for _, tc := range []struct {
+		origin string
+		status int
+	}{
+		{"https://owned.siwonai.ai", http.StatusOK},
+		{bridgeV1Origin, http.StatusOK},
+		{"https://example.com", http.StatusForbidden},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8765"+result, nil)
+		r.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		a.serveHTTP(w, r)
+		h := w.Header()
+		if tc.status == http.StatusForbidden {
+			bridgeError(t, w, tc.status, "FORBIDDEN")
+			if h.Get("Access-Control-Allow-Origin") != "" {
+				t.Fatal("rejected result request set CORS")
+			}
+		} else if w.Code != tc.status || w.Body.String() != contents || h.Get("Content-Type") != "video/mp4" ||
+			h.Get("Access-Control-Allow-Origin") != tc.origin || h.Get("Vary") != "Origin" || h.Get("Cache-Control") != "no-store" {
+			t.Errorf("result from %s: %d %v %q", tc.origin, w.Code, h, w.Body.String())
+		}
+	}
+	for _, query := range []string{"", "?path=completed.mp4", "?id=..%2F" + id, "?id=..%5C" + id, "?id=" + id + "&id=1-2", "?id=" + id + "&path=completed.mp4"} {
+		bridgeError(t, bridgeRequest(a, http.MethodGet, bridgeV1ResultPath+query, ""), http.StatusBadRequest, "BAD_REQUEST")
+	}
+	bridgeError(t, bridgeRequest(a, http.MethodGet, bridgeV1ResultPath+"?id=1-2", ""), http.StatusNotFound, "NOT_FOUND")
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusNotFound, "NOT_FOUND")
+	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.mutateJob(id, func(j *Job) { j.BridgeKey = "" })
+	bridgeError(t, bridgeRequest(a, http.MethodGet, result, ""), http.StatusNotFound, "NOT_FOUND")
 }
 
 func TestBridgeV1AccountOrigins(t *testing.T) {
