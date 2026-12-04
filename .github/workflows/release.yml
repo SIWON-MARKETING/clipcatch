@@ -85,7 +85,7 @@ jobs:
           CLIPCATCH_PREVIEW_FONT: /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
         run: |
           set -euo pipefail
-          go test -count=1 -v -timeout=4m -run '^Test(SegmentFFmpegLocalCarouselEndToEnd|SegmentFFmpegLocalClipHasPlayableSound|SegmentFFmpegCompatibleCopyPreservesFrames|SegmentFFmpegAssemblyHLSExactRange)$' . | tee ../release-evidence/section-media.log
+          go test -count=1 -v -timeout=4m -run '^Test(SegmentFFmpegLocalCarouselEndToEnd|SegmentFFmpegLocalClipHasPlayableSound|SegmentFFmpegCompatibleCopyPreservesFrames|SegmentFFmpegAssemblyHLSExactRange|BridgeCarouselLocalRender)$' . | tee ../release-evidence/section-media.log
       - name: Section editor and update workspace regression
         env:
           CLIPCATCH_QA_OUTPUT: release-evidence

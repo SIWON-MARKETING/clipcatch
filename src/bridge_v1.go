@@ -7,7 +7,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -18,15 +21,21 @@ import (
 const (
 	bridgeV1StatusPath  = "/api/bridge/v1/status"
 	bridgeV1JobPath     = "/api/bridge/v1/job"
+	bridgeV1ResultPath  = "/api/bridge/v1/result"
+	bridgeV1WebOrigin   = "https://owned.siwonai.ai"
 	bridgeV1ResultGrace = 90 * time.Second
+	bridgeV1SendTimeout = 2 * time.Minute
 	bridgeV1PendingMax  = 20
 	bridgeV1FontTTL     = 4 * time.Second
 )
 
 var bridgeV1OriginRE = regexp.MustCompile(`^https://n-f6a7nwpnid3wtwnp55otlgtgnmq6kwy253hryni-[0-9]{1,2}lu-script\.googleusercontent\.com$`)
+var bridgeV1JobIDRE = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
 
 func (a *App) serveBridgeV1(w http.ResponseWriter, r *http.Request) bool {
-	if r.URL.Path != bridgeV1StatusPath && r.URL.Path != bridgeV1JobPath {
+	switch r.URL.Path {
+	case bridgeV1StatusPath, bridgeV1JobPath, bridgeV1ResultPath:
+	default:
 		return false
 	}
 	if appChannel != "stable" {
@@ -34,7 +43,7 @@ func (a *App) serveBridgeV1(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	origins := r.Header.Values("Origin")
-	if len(origins) != 1 || !bridgeV1OriginRE.MatchString(origins[0]) {
+	if len(origins) != 1 || (origins[0] != bridgeV1WebOrigin && !bridgeV1OriginRE.MatchString(origins[0])) {
 		writeBridgeV1Error(w, http.StatusForbidden, "FORBIDDEN", "허용된 브릿지 주소에서 다시 시도해 줘.")
 		return true
 	}
@@ -49,6 +58,8 @@ func (a *App) serveBridgeV1(w http.ResponseWriter, r *http.Request) bool {
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodGet && r.URL.Path == bridgeV1StatusPath:
 		a.bridgeV1Status(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == bridgeV1ResultPath:
+		a.bridgeV1Result(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == bridgeV1JobPath:
 		a.bridgeV1Post(w, r)
 	default:
@@ -311,4 +322,77 @@ func (a *App) bridgeV1Status(w http.ResponseWriter, r *http.Request) {
 		"api": 1, "app": map[string]string{"version": appVersion, "channel": appChannel},
 		"ready": ready, "font": font, "jobs": jobs,
 	})
+}
+
+func (a *App) bridgeV1Result(w http.ResponseWriter, r *http.Request) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	ids := query["id"]
+	if err != nil || len(query) != 1 || len(ids) != 1 || !bridgeV1JobIDRE.MatchString(ids[0]) {
+		writeBridgeV1Error(w, http.StatusBadRequest, "BAD_REQUEST", "영상 작업 ID를 하나 입력해 줘.")
+		return
+	}
+	job := a.getJob(ids[0])
+	if job == nil || job.BridgeKey == "" {
+		writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "영상 작업을 찾지 못했어.")
+		return
+	}
+	if job.Status != "done" {
+		writeBridgeV1Error(w, http.StatusConflict, "NOT_READY", "완료된 영상 작업의 MP4만 받을 수 있어.")
+		return
+	}
+	info, err := os.Lstat(job.File)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || !strings.EqualFold(filepath.Ext(job.File), ".mp4") {
+		writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "완료된 MP4 파일을 찾지 못했어.")
+		return
+	}
+	file, err := os.Open(job.File)
+	if err != nil {
+		writeBridgeV1Error(w, http.StatusNotFound, "NOT_FOUND", "완료된 MP4 파일을 찾지 못했어.")
+		return
+	}
+	defer file.Close()
+
+	a.mu.Lock()
+	if a.stopping || updateInProgress(a.state.AppUpdate.Status) {
+		a.mu.Unlock()
+		writeBridgeV1Error(w, http.StatusConflict, "BLOCKED", "업데이트나 종료가 진행 중이야. 잠시 후 다시 시도해 줘.")
+		return
+	}
+	a.bridgeTransfers++
+	a.mu.Unlock()
+	sent := false
+	defer func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.bridgeTransfers--
+		if sent {
+			a.bridgeResultSentAt = time.Now()
+			if !a.stopping && len(a.workspaceStreams) == 0 {
+				a.armWorkspaceIdleLocked(bridgeV1ResultGrace)
+			}
+		}
+	}()
+
+	controller := http.NewResponseController(w)
+	if err := controller.SetWriteDeadline(time.Now().Add(bridgeV1SendTimeout)); err != nil {
+		writeBridgeV1Error(w, http.StatusInternalServerError, "TRANSFER_FAILED", "결과 영상 전송을 시작하지 못했어.")
+		return
+	}
+	defer controller.SetWriteDeadline(time.Time{})
+	w.Header().Set("Content-Type", "video/mp4")
+	response := &bridgeV1ResultResponse{ResponseWriter: w}
+	http.ServeContent(response, r, "", time.Time{}, file)
+	// Keep the task active through the last buffered write.
+	sent = controller.Flush() == nil && r.Context().Err() == nil &&
+		(response.status == http.StatusOK || response.status == http.StatusPartialContent)
+}
+
+type bridgeV1ResultResponse struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *bridgeV1ResultResponse) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
 }

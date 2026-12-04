@@ -147,7 +147,7 @@ func (a *App) closeIdleWorkspace(serial uint64) {
 		a.mu.Unlock()
 		return
 	}
-	if remaining := a.bridgeResultGraceRemainingLocked(); remaining > 0 {
+	if remaining := max(a.bridgeResultGraceRemainingLocked(), time.Until(a.bridgeResultSentAt.Add(bridgeV1ResultGrace))); remaining > 0 {
 		a.armWorkspaceIdleLocked(remaining)
 		a.mu.Unlock()
 		return
