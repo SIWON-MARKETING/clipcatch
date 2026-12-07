@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	appDefaultVersion = "2.2.0"
+	appDefaultVersion = "2.3.0"
 	appName           = "ClipCatch"
 	ffmpegURL         = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 	ytDlpURL          = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
@@ -145,6 +145,8 @@ type App struct {
 	server              *http.Server
 	activeRuns          map[string]*jobExecution
 	bridgeFont          bridgeV1FontCache
+	bridgeTransfers     int
+	bridgeResultSentAt  time.Time
 	workerStop          chan struct{}
 	workerOnce          sync.Once
 	stopOnce            sync.Once

@@ -50,7 +50,7 @@ func (a *App) pendingTasksLocked() int {
 	if a.premiereSelecting {
 		n++
 	}
-	return n
+	return n + a.bridgeTransfers
 }
 func validWorkspaceID(s string) bool {
 	if len(s) != 32 {
