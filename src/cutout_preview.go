@@ -3,7 +3,6 @@ package main
 import (
  "bufio"
  "errors"
- "net/http"
  "net/url"
  "os"
  "os/exec"
@@ -43,7 +42,7 @@ func (s *cutoutPreviewSession) start(root string) (string, error) {
  for _, file := range []string{py, launch, filepath.Join(root,"v5_engine","v5_auto.py")} {
   if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() { return "", errors.New("V5 실행 파일 또는 소스가 없습니다. .venv, cache, v5_engine이 있는 기존 테스트 폴더를 사용해 주세요.") }
  }
- cmd := hiddenCommand(py, "-I", "-u", launch, "--no-browser"); cmd.Dir = root
+ cmd := hiddenCommand(py, "-I", "-X", "utf8", "-B", "-u", launch, "--no-browser"); cmd.Dir = root
  s.setStage("V5 모델 실행 환경 준비")
  pipe, err := cmd.StdoutPipe(); if err != nil { return "", err }; cmd.Stderr = cmd.Stdout
  if err = cmd.Start(); err != nil { return "", errors.New("V5 실행 실패. v5_startup.log를 확인해 주세요.") }

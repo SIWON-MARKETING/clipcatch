@@ -1,5 +1,5 @@
 package main
-import ("net/http";"net/http/httptest";"testing";"os";"path/filepath";"strings";"bytes";"io";"encoding/json";"image";"image/color";"image/png";"net/url")
+import ("net/http";"net/http/httptest";"testing";"os";"path/filepath";"strings";"bytes";"io";"encoding/json";"image";"image/color";"image/png";"net/url";"os/exec";"encoding/base64";"sync")
 func TestCutoutPreviewURL(t *testing.T) {
  token:="abcdefghijklmnopqrstuvwxyzABCDEF"
  if !validCutoutPreviewURL("http://127.0.0.1:34567/?token="+token) { t.Fatal("valid V5 URL rejected") }
@@ -102,4 +102,51 @@ func TestCutoutPreviewRejectsWrongArchive(t *testing.T){
  root:=t.TempDir();p:=filepath.Join(root,".venv","Scripts","python.exe");os.MkdirAll(filepath.Dir(p),0700);os.WriteFile(p,[]byte("fixture"),0600)
  if e:=cutoutArchiveInstall(root,[]byte("wrong archive"));e==nil{t.Fatal("unverified archive accepted")}
  if _,e:=os.Stat(filepath.Join(root,"launch_v5.py"));!os.IsNotExist(e){t.Fatal("unexpected write")}
+}
+
+func TestCutoutPreviewBrowser(t *testing.T){
+ if os.Getenv("CLIPCATCH_CUTOUT_BROWSER_TEST")!="1"{t.Skip("browser fixture opt-in")}
+ old:=appChannel;appChannel="preview";defer func(){appChannel=old;cutoutPreview.stop()}()
+ owner:="0123456789abcdef0123456789abcdef";token:="abcdefghijklmnopqrstuvwxyzABCDEF"
+ original:=image.NewNRGBA(image.Rect(0,0,32,24));result:=image.NewNRGBA(original.Bounds())
+ for y:=0;y<24;y++{for x:=0;x<32;x++{
+  original.SetNRGBA(x,y,color.NRGBA{R:210,G:90,B:50,A:255})
+  if x>=8&&x<28&&y>=4&&y<20{result.SetNRGBA(x,y,color.NRGBA{R:210,G:90,B:50,A:255})}
+ }}
+ var origPNG,outPNG bytes.Buffer;png.Encode(&origPNG,original);png.Encode(&outPNG,result)
+ dataURL:=func(b []byte)string{return "data:image/png;base64,"+base64.StdEncoding.EncodeToString(b)}
+ var mu sync.Mutex;calls:=[]string{}
+ worker:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.Header.Get("X-ClipCatch-Token")!=token{w.WriteHeader(403);return}
+  mu.Lock();calls=append(calls,r.URL.Path);mu.Unlock()
+  w.Header().Set("Content-Type","application/json")
+  switch r.URL.Path{
+  case "/api/upload":
+   im,e:=png.Decode(r.Body);if e!=nil||im.Bounds()!=original.Bounds(){t.Error("browser upload mismatch");w.WriteHeader(400);return}
+   json.NewEncoder(w).Encode(map[string]any{"original":dataURL(origPNG.Bytes()),"width":32,"height":24})
+  case "/api/auto":
+   json.NewEncoder(w).Encode(map[string]any{"result":dataURL(outPNG.Bytes()),"label":"자동 배경 제거 완료","seconds":0.1})
+  case "/api/smart_edit":
+   json.NewEncoder(w).Encode(map[string]any{"result":dataURL(outPNG.Bytes()),"label":"선택한 물체 제거 완료"})
+  case "/api/undo":
+   json.NewEncoder(w).Encode(map[string]any{"result":dataURL(outPNG.Bytes()),"label":"직전 결과 복원"})
+  case "/api/png":
+   w.Header().Set("Content-Type","image/png");w.Write(outPNG.Bytes())
+  default:w.WriteHeader(404)
+  }
+ }));defer worker.Close()
+ u,_:=url.Parse(worker.URL);u.Path="/";u.RawQuery="token="+token
+ cutoutPreview.mu.Lock();cutoutPreview.url=u.String();cutoutPreview.owner=owner;cutoutPreview.mu.Unlock();cutoutPreview.active.Store(true)
+ a:=&App{dataDir:t.TempDir()}
+ mux:=http.NewServeMux();a.cutoutPreviewRoutes(mux)
+ mux.HandleFunc("GET /",func(w http.ResponseWriter,r *http.Request){
+  w.Header().Set("Content-Type","text/html; charset=utf-8")
+  io.WriteString(w,"<!doctype html><meta charset=utf-8><body style='background:#101820'><section id='cutoutPreviewPanel'></section><script src='/cutout-workspace.js'></script><script>sessionStorage.setItem('clipcatch-cutout-session','"+owner+"');window.createCutoutWorkspace(document.getElementById('cutoutPreviewPanel')).activate()</script>")
+ })
+ app:=httptest.NewServer(mux);defer app.Close()
+ output:=os.Getenv("CLIPCATCH_CUTOUT_BROWSER_EVIDENCE");if output==""{output=t.TempDir()}
+ cmd:=exec.Command("python","../tests/cutout-native-browser.py",app.URL,output)
+ if b,e:=cmd.CombinedOutput();e!=nil{t.Fatalf("browser failed: %v\n%s",e,b)}else{t.Log(string(b))}
+ mu.Lock();defer mu.Unlock();want:="/api/upload,/api/auto,/api/smart_edit,/api/undo,/api/png"
+ if strings.Join(calls,",")!=want{t.Fatalf("unexpected calls %v",calls)}
 }
