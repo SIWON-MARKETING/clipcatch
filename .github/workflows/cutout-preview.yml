@@ -1,0 +1,53 @@
+name: Cutout V5 isolated Preview build
+on:
+  push:
+    branches: ['test/clipcatch-preview-2.3.0-test.1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-preview:
+    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.1'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache: false
+      - name: Preview integration tests
+        working-directory: src
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run '^TestCutoutPreview' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check web/workspace-tabs.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build isolated Windows executable
+        working-directory: src
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ../cutout-dist | Out-Null
+          $env:CGO_ENABLED='0'
+          $env:GOOS='windows'
+          $env:GOARCH='amd64'
+          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=cutout-preview -X main.appVersion=2.3.0-test.1' -o ../cutout-dist/ClipCatch-CutoutPreview.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path ../cutout-dist/ClipCatch-CutoutPreview.exe).Path
+          $info = (Join-Path (Resolve-Path ../cutout-dist).Path 'build-info.json')
+          $p = Start-Process -FilePath $exe -ArgumentList @('--build-info', ('"' + $info + '"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $id = Get-Content $info -Raw | ConvertFrom-Json
+          if ($id.app -ne 'clipcatch-cutout-preview' -or $id.channel -ne 'cutout-preview' -or $id.version -ne '2.3.0-test.1') { throw 'Wrong executable identity' }
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$sha  ClipCatch-CutoutPreview.exe" | Set-Content -Encoding ascii ../cutout-dist/SHA256SUMS
+          git rev-parse HEAD | Set-Content -Encoding ascii ../cutout-dist/SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipCatch-CutoutPreview-2.3.0-test.1
+          path: cutout-dist/
+          retention-days: 30
+          if-no-files-found: error
