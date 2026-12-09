@@ -190,14 +190,10 @@ func newApp(dataDir, saveDir string) *App {
 		AppUpdate:       UpdateInfo{Status: "checking", Detail: "업데이트 확인 중"},
 	}
 	a.workspaceClients = make(map[string]workspaceClient)
-	if isCutoutPreview() {
-		a.state.AppUpdate = UpdateInfo{Status: "current", Detail: "누끼 테스트판 · 자동 업데이트 비활성화"}
-		a.state.DistributionURL = ""
-	} else {
-		a.loadRequiredUpdate()
-		a.loadActivityUpdateCache()
-	}
-	if appChannel == "stable" {
+	if isPreviewBuild() { a.state.DistributionURL = currentBuildIdentity().ShareURL }
+	a.loadRequiredUpdate()
+	a.loadActivityUpdateCache()
+	if !isTrialBuild() {
 		a.loadDeferredAppUpdate()
 	}
 	a.initPremiere()
@@ -1652,14 +1648,14 @@ func main() {
 		showInstallError(err.Error())
 		return
 	}
-	if !isCutoutPreview() && len(os.Args) == 4 && os.Args[1] == "--clipcatch-apply-update" {
+	if len(os.Args) == 4 && os.Args[1] == "--clipcatch-apply-update" {
 		applyClipCatchUpdate(os.Args[2:])
 		return
 	}
-	if !isCutoutPreview() && runtime.GOOS == "windows" && updateLaunchGate() {
+	if runtime.GOOS == "windows" && updateLaunchGate() {
 		return
 	}
-	if !isCutoutPreview() && installAndRelaunch() {
+	if installAndRelaunch() {
 		return
 	}
 	configBase, err := os.UserConfigDir()
@@ -1693,7 +1689,7 @@ func main() {
 		_ = json.NewDecoder(resp.Body).Decode(&h)
 		_ = resp.Body.Close()
 		if h["app"] == runtimeAppID() {
-			if isTrialBuild() && h["version"] != appVersion {
+			if (isTrialBuild() || isPreviewBuild()) && h["version"] != appVersion {
 				showInstallError("이전 테스트판이 실행 중입니다. 테스트판 화면에서 [종료]를 누른 후 다시 실행해 주세요.")
 				return
 			}
@@ -1725,7 +1721,7 @@ func main() {
 	if isCutoutPreview() { defer cutoutPreview.stop() }
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
-	if !isCutoutPreview() { go a.watchAppUpdates() }
+	go a.watchAppUpdates()
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)

@@ -49,22 +49,33 @@
   panel.style.cssText='border:1px solid #45515f;border-radius:16px;padding:12px;background:#17212a';
   const head=el('div');head.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px';
   const status=el('span','V5 자동 누끼 준비 중');status.setAttribute('role','status');status.style.cssText='font-size:13px;color:#c5ced9;flex:1';
-  const retry=el('button','편집기 다시 연결');retry.type='button';retry.className='help-btn';retry.hidden=true;
+  const retry=el('button','편집기 연결');retry.type='button';retry.className='help-btn';retry.hidden=true;
+  const close=el('button','편집기 닫기');close.type='button';close.className='help-btn';close.hidden=true;
+  const root=el('input');root.type='text';root.placeholder='V5 폴더 경로 (.venv, v5_engine 있는 폴더)';root.className='share-url';root.hidden=true;root.setAttribute('aria-label','V5 설치 폴더 경로');
   const full=el('a','새 탭에서 열기');full.target='_blank';full.rel='noopener noreferrer';full.hidden=true;full.style.cssText='font-size:13px;color:#d9ff57';
   const frame=el('iframe');frame.title='AI 누끼 V5';frame.hidden=true;frame.allow='clipboard-read; clipboard-write';frame.referrerPolicy='no-referrer';frame.style.cssText='width:100%;height:76vh;min-height:640px;border:0;background:#141923;border-radius:8px';
-  head.append(status,retry,full);panel.append(head,frame);download.after(panel);
+  head.append(status,retry,close,full);panel.append(head,root,frame);download.after(panel);
   entries.splice(2,1,['navCutout','AI 누끼',panel]);extension.hidden=true;
   let pending=false,loaded=false;
+  window.clipcatchHasOpenCutout=()=>pending||loaded;
   startCutout=async(force=false)=>{
    if(pending||(loaded&&!force))return;pending=true;retry.hidden=true;status.textContent='V5 편집기 실행 중…';
    try{
-    const r=await fetch('/api/cutout-preview/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const r=await fetch('/api/cutout-preview/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({root:root.hidden?'':root.value.trim()})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'실행 실패');
     const target=new URL(d.url);if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||!target.searchParams.get('token'))throw Error('잘못된 로컬 편집기 주소');
-    frame.src=target.href;frame.hidden=false;full.href=target.href;full.hidden=false;loaded=true;status.textContent='V5 · 로컬 처리 · 이미지 붙여넣기 또는 파일 선택';retry.hidden=false;
-   }catch(e){loaded=false;frame.hidden=true;full.hidden=true;status.textContent='V5 실행 오류: '+e.message;retry.hidden=false;}finally{pending=false;}
+    frame.src=target.href;frame.hidden=false;full.href=target.href;full.hidden=false;loaded=true;root.hidden=true;close.hidden=false;status.textContent='V5 · 로컬 처리 · 이미지 붙여넣기 또는 파일 선택';retry.hidden=true;
+   }catch(e){loaded=false;frame.hidden=true;full.hidden=true;close.hidden=true;root.hidden=false;status.textContent='V5 실행 오류: '+e.message;retry.hidden=false;}finally{pending=false;}
   };
   retry.onclick=()=>startCutout(true);
+  close.onclick=async()=>{
+   if(pending||!loaded||!confirm('편집기를 닫으면 저장하지 않은 누끼 결과가 사라질 수 있어요. 닫을까요?'))return;
+   close.disabled=true;
+   try{const r=await fetch('/api/cutout-preview/close',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});if(!r.ok)throw Error('종료 실패');
+    loaded=false;frame.src='about:blank';frame.hidden=true;full.hidden=true;close.hidden=true;retry.hidden=false;status.textContent='편집기를 닫았습니다. 다시 연결하거나 업데이트할 수 있어요.';
+    if(typeof poll==='function')void poll();
+   }catch(e){status.textContent=e.message;}finally{close.disabled=false;}
+  };
  }
  // Move the existing real panels and preserve their listeners and settings.
  download.after(quality,extension);
@@ -89,7 +100,7 @@
  if(preview){
   identity.hidden=false;identity.textContent='누끼 Preview';identity.title='운영판과 분리된 로컬 테스트판';
   const prev=render;render=function(st){prev(st);identity.hidden=false;identity.textContent='누끼 Preview';};
-  if(check)check.hidden=true;share.hidden=true;shareText.hidden=true;
+  if(check)check.textContent='시험판 업데이트 확인';share.hidden=true;shareText.hidden=true;
  }
  if(lastState)render(lastState);
 })();

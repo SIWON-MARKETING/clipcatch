@@ -8,12 +8,12 @@ func (a *App) updateRequiredLocked() bool {
 	return a.latestRelease.BinaryURL != "" && compareRuntimeVersions(a.latestRelease.Version, appVersion) > 0
 }
 func (a *App) startupUpdateCheckingLocked() bool {
-	return appChannel != "stable" && a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
+	return isTrialBuild() && a.requireStartupCheck && a.state.AppUpdate.Status == "checking"
 }
 func (a *App) updateBlocksNewWorkLocked() bool {
 	a.expireStartupUpdateLocked()
 	return updateInProgress(a.state.AppUpdate.Status) || a.updateResumeVersion != "" ||
-		(appChannel != "stable" && a.updateRequiredLocked() && !a.updateDeferred)
+		(isTrialBuild() && a.updateRequiredLocked() && !a.updateDeferred)
 }
 func (a *App) newWorkBlockedLocked() bool {
 	return a.startupUpdateCheckingLocked() || a.stopping || a.updateBlocksNewWorkLocked()

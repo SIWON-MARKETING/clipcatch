@@ -136,6 +136,7 @@ func fetchLatestRelease() (verifiedRelease, error) {
 	return fetchLatestReleaseContext(context.Background())
 }
 func fetchLatestReleaseContext(ctx context.Context) (verifiedRelease, error) {
+	if isPreviewBuild() {return fetchLatestPreviewReleaseContext(ctx)}
 	if isTrialBuild() {
 		return fetchTrialReleases()
 	}
@@ -178,7 +179,7 @@ func (a *App) setUpdate(info UpdateInfo) {
 		info.Notes = a.latestRelease.Notes
 		info.ReleaseURL = a.latestRelease.ReleaseURL
 	}
-	if info.Status == "error" && appChannel == "stable" {
+	if info.Status == "error" && !isTrialBuild() {
 		a.updateResumeVersion = ""
 		if a.autoUpdateFailed(info.Latest) {
 			a.showAutoUpdateFailureLocked(&info)
@@ -226,7 +227,6 @@ func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
-	if isCutoutPreview() { writeError(w,403,"Preview updates are disabled"); return }
 	var request appUpdateInstallRequest
 	if !isTrialBuild() {
 		r.Body = http.MaxBytesReader(w, r.Body, 2048)
@@ -264,7 +264,9 @@ func (a *App) startAppUpdateLocked(request appUpdateInstallRequest) (int, string
 			return http.StatusConflict, err.Error()
 		}
 	}
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if err:=validatePreviewUpdate(a.latestRelease);err!=nil{return http.StatusConflict,err.Error()}
+	} else if isTrialBuild() {
 		if err := validateTrialUpdate(a.latestRelease); err != nil {
 			return http.StatusConflict, err.Error()
 		}
@@ -321,7 +323,9 @@ func releaseChecksum(rel verifiedRelease) (string, error) {
 			return "", fmt.Errorf("검증 파일을 가져오지 못했습니다: %w", err)
 		}
 		var parsed string
-		if trialVersionRE.MatchString(rel.Version) {
+		if isPreviewBuild() {
+			parsed,err=readNamedChecksum(txt,previewAssetName)
+		} else if trialVersionRE.MatchString(rel.Version) {
 			parsed, err = readNamedChecksum(txt, trialAssetName)
 		} else {
 			parsed, err = readAppChecksum(txt)
@@ -478,7 +482,9 @@ func launchManualRepair(source, target string) error {
 }
 
 func (a *App) downloadAndInstall(rel verifiedRelease, target string) {
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if e:=validatePreviewUpdate(rel);e!=nil{a.setUpdate(UpdateInfo{Status:"error",Detail:e.Error()});return}
+	} else if isTrialBuild() {
 		if e := validateTrialUpdate(rel); e != nil {
 			a.setUpdate(UpdateInfo{Status: "error", Detail: e.Error()})
 			return
@@ -585,6 +591,7 @@ func logUpdate(msg string) {
 }
 
 func installedExePath() string {
+	if isPreviewBuild(){return filepath.Join(os.Getenv("LOCALAPPDATA"),"Programs",cutoutPreviewData,previewAssetName)}
 	if isTrialBuild() {
 		return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "ClipCatch-Test2", "ClipCatch-Test2.exe")
 	}
@@ -660,7 +667,7 @@ func installAndRelaunch() bool {
 func makeClipCatchShortcuts(target string) {
 	// PowerShell is invoked internally; the user never needs to run terminal commands.
 	name := "ClipCatch"
-	if isTrialBuild() {
+	if isPreviewBuild(){name="ClipCatch Preview"} else if isTrialBuild() {
 		name = "ClipCatch TEST2"
 	}
 	paths := []string{}

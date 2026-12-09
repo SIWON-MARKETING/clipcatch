@@ -54,7 +54,7 @@ func compareTrialVersions(a, b string) (int, error) {
 	return 0, nil
 }
 func compareRuntimeVersions(a, b string) int {
-	if !isTrialBuild() {
+	if !isTrialBuild() && !isPreviewBuild() {
 		return compareSemver(a, b)
 	}
 	c, e := compareTrialVersions(a, b)
@@ -64,6 +64,7 @@ func compareRuntimeVersions(a, b string) int {
 	return c
 }
 func runtimeUpdateAssetName() string {
+	if isPreviewBuild() {return previewAssetName}
 	if isTrialBuild() {
 		return trialAssetName
 	}

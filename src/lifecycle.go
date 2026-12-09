@@ -50,6 +50,7 @@ func (a *App) pendingTasksLocked() int {
 	if a.premiereSelecting {
 		n++
 	}
+	if isPreviewBuild() && cutoutPreview.active.Load() {n++}
 	return n + a.bridgeTransfers
 }
 func validWorkspaceID(s string) bool {

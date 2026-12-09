@@ -24,10 +24,14 @@ type buildIdentity struct {
 }
 
 func currentBuildIdentity() buildIdentity {
-	return buildIdentity{runtimeAppID(), appChannel, appVersion, stableShareURL}
+	share:=stableShareURL
+	if isPreviewBuild() {share="https://github.com/"+clipCatchReleaseRepo+"/releases/tag/"+previewReleasePrefix+appVersion}
+	return buildIdentity{runtimeAppID(), appChannel, appVersion, share}
 }
 func validateBuildIdentity(b buildIdentity) error {
-	if b.Channel == cutoutPreviewChannel && b.App == "clipcatch-cutout-preview" && b.Version == cutoutPreviewVersion { return nil }
+	if b.Channel == "preview" && b.App == "clipcatch-preview-v2" {
+		_,e:=parseTrialVersion(b.Version);return e
+	}
 	if b.Channel == "stable" && b.App == "clipcatch" {
 		_, e := parseSemver(b.Version)
 		return e

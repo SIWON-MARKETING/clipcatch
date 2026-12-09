@@ -1,15 +1,15 @@
-name: Cutout V5 isolated Preview build
+name: ClipCatch Preview V2 cutout update
 on:
   push:
-    branches: ['test/clipcatch-preview-2.3.0-test.1']
+    branches: ['test/clipcatch-preview-2.3.0-test.2']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows-preview:
-    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.1'
+    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.2'
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,36 +18,64 @@ jobs:
         with:
           go-version-file: src/go.mod
           cache: false
-      - name: Preview integration tests
+      - name: Preview and existing update tests
         working-directory: src
         shell: pwsh
         run: |
-          go test -count=1 -v -run '^TestCutoutPreview' .
+          go test -count=1 -timeout=5m -v -run '^Test(CutoutPreview|Trial|Update|ActivityUpdate|AutomaticUpdate|BuildIdentity|StableUpdate)' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check web/workspace-tabs.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build isolated Windows executable
+          node --check web/startup-update.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check web/lifecycle.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify Preview Windows identity
         working-directory: src
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force ../cutout-dist | Out-Null
+          New-Item -ItemType Directory -Force ../preview-dist | Out-Null
           $env:CGO_ENABLED='0'
           $env:GOOS='windows'
           $env:GOARCH='amd64'
-          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=cutout-preview -X main.appVersion=2.3.0-test.1' -o ../cutout-dist/ClipCatch-CutoutPreview.exe .
+          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=preview -X main.appVersion=2.3.0-test.2' -o ../preview-dist/ClipCatch-Preview-V2.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $exe = (Resolve-Path ../cutout-dist/ClipCatch-CutoutPreview.exe).Path
-          $info = (Join-Path (Resolve-Path ../cutout-dist).Path 'build-info.json')
+          $exe = (Resolve-Path ../preview-dist/ClipCatch-Preview-V2.exe).Path
+          $info = (Join-Path (Resolve-Path ../preview-dist).Path 'build-info.json')
           $p = Start-Process -FilePath $exe -ArgumentList @('--build-info', ('"' + $info + '"')) -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
           $id = Get-Content $info -Raw | ConvertFrom-Json
-          if ($id.app -ne 'clipcatch-cutout-preview' -or $id.channel -ne 'cutout-preview' -or $id.version -ne '2.3.0-test.1') { throw 'Wrong executable identity' }
+          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.3.0-test.2') { throw 'Wrong executable identity' }
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$sha  ClipCatch-CutoutPreview.exe" | Set-Content -Encoding ascii ../cutout-dist/SHA256SUMS
-          git rev-parse HEAD | Set-Content -Encoding ascii ../cutout-dist/SOURCE-COMMIT.txt
+          "$sha  ClipCatch-Preview-V2.exe" | Set-Content -Encoding ascii ../preview-dist/SHA256SUMS
+          git rev-parse HEAD | Set-Content -Encoding ascii ../preview-dist/SOURCE-COMMIT.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ClipCatch-CutoutPreview-2.3.0-test.1
-          path: cutout-dist/
+          name: ClipCatch-Preview-2.3.0-test.2
+          path: preview-dist/
           retention-days: 30
           if-no-files-found: error
+  prerelease:
+    needs: windows-preview
+    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.2' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipCatch-Preview-2.3.0-test.2
+          path: preview-dist
+      - name: Publish only immutable Preview prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(cat preview-dist/SOURCE-COMMIT.txt | tr -d '\r\n')" = "$GITHUB_SHA"
+          (cd preview-dist && sha256sum -c SHA256SUMS)
+          gh release create preview-v2.3.0-test.2 --target "$GITHUB_SHA" --title "ClipCatch Preview V2 · 2.3.0-test.2" --prerelease --latest=false --notes-file docs/test-builds/2.3.0-test.2.md preview-dist/ClipCatch-Preview-V2.exe preview-dist/SHA256SUMS preview-dist/SOURCE-COMMIT.txt

@@ -153,7 +153,6 @@ func (a *App) updateCheckHooksLocked() updateCheckHooks {
 // All user activity events and tabs share one claim. The first startup check owns the
 // initial checking state; subsequent automatic checks leave the UI untouched.
 func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, string) {
-	if isCutoutPreview() { return nil, "disabled" }
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.stopping || updateInProgress(a.state.AppUpdate.Status) {
@@ -167,7 +166,7 @@ func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, str
 	reservation := a.startupReservation
 	a.startupReservation = ""
 	if now.Before(a.updateCheck.nextServerCheck) {
-		if appChannel == "stable" && (initial || reservation != "") {
+		if !isTrialBuild() && (initial || reservation != "") {
 			a.requireStartupCheck = false
 			if a.state.AppUpdate.Status == "checking" {
 				a.state.AppUpdate = UpdateInfo{Status: "error", Detail: "업데이트 서버가 잠시 후 다시 확인하도록 요청했어요."}
@@ -185,7 +184,7 @@ func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, str
 	a.updateCheck.generation++
 	a.updateCheck.running = true
 	a.updateCheck.cancel = cancel
-	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck || reservation != "", reservation: reservation, trial: isTrialBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
+	check := &appUpdateCheck{ctx: ctx, cancel: cancel, generation: a.updateCheck.generation, automatic: automatic, startup: initial || a.requireStartupCheck || reservation != "", reservation: reservation, trial: isTrialBuild() || isPreviewBuild(), started: now, known: a.latestRelease, lastHint: a.updateCheck.lastHint, hooks: hooks}
 	if !automatic || check.startup {
 		a.state.AppUpdate = UpdateInfo{Status: "checking", Latest: a.latestRelease.Version, Notes: a.latestRelease.Notes, ReleaseURL: a.latestRelease.ReleaseURL, Detail: "프로그램 새 버전을 확인하는 중"}
 	}
@@ -267,7 +266,7 @@ func (a *App) finishAppUpdateCheck(check *appUpdateCheck, hint updateHint, rel v
 				}
 			}
 			a.state.AppUpdate = UpdateInfo{Status: status, Detail: detail, Latest: a.latestRelease.Version, Notes: a.latestRelease.Notes, ReleaseURL: a.latestRelease.ReleaseURL}
-			if appChannel == "stable" && a.updateRequiredLocked() && a.autoUpdateFailed(a.latestRelease.Version) {
+			if !isTrialBuild() && a.updateRequiredLocked() && a.autoUpdateFailed(a.latestRelease.Version) {
 				a.showAutoUpdateFailureLocked(&a.state.AppUpdate)
 			}
 		}
@@ -326,7 +325,11 @@ func safeReleaseNotes(s string) string {
 }
 func releaseCacheValid(r verifiedRelease) bool {
 	var tag, asset string
-	if isTrialBuild() {
+	if isPreviewBuild() {
+		if validatePreviewUpdate(r)!=nil{return false}
+		tag=previewReleasePrefix+r.Version
+		asset=previewAssetName
+	} else if isTrialBuild() {
 		if validateTrialUpdate(r) != nil {
 			return false
 		}
@@ -358,7 +361,7 @@ func (a *App) loadRequiredUpdate() {
 	}
 	r.Notes = safeReleaseNotes(r.Notes)
 	tag := "v" + r.Version
-	if isTrialBuild() {
+	if isPreviewBuild(){tag=previewReleasePrefix+r.Version} else if isTrialBuild() {
 		tag = trialReleasePrefix + r.Version
 	}
 	r.ReleaseURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/tag/" + tag
