@@ -47,54 +47,7 @@ jobs:
           $env:CLIPCATCH_CUTOUT_BROWSER_TEST='1'
           $env:CLIPCATCH_CUTOUT_BROWSER_EVIDENCE=(Join-Path $pwd 'cutout-evidence')
           Push-Location src
-          go test -count=1 -timeout=4m -v -run '^TestCutoutPreviewBrowser
-        working-directory: src
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force ../preview-dist | Out-Null
-          $env:CGO_ENABLED='0'
-          $env:GOOS='windows'
-          $env:GOARCH='amd64'
-          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=preview -X main.appVersion=2.3.0-test.3' -o ../preview-dist/ClipCatch-Preview-V2.exe .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $exe = (Resolve-Path ../preview-dist/ClipCatch-Preview-V2.exe).Path
-          $info = (Join-Path (Resolve-Path ../preview-dist).Path 'build-info.json')
-          $p = Start-Process -FilePath $exe -ArgumentList @('--build-info', ('"' + $info + '"')) -Wait -PassThru
-          if ($p.ExitCode -ne 0) { exit 1 }
-          $id = Get-Content $info -Raw | ConvertFrom-Json
-          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.3.0-test.3') { throw 'Wrong executable identity' }
-          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$sha  ClipCatch-Preview-V2.exe" | Set-Content -Encoding ascii ../preview-dist/SHA256SUMS
-          git rev-parse HEAD | Set-Content -Encoding ascii ../preview-dist/SOURCE-COMMIT.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ClipCatch-Preview-2.3.0-test.3
-          path: preview-dist/
-          retention-days: 30
-          if-no-files-found: error
-  prerelease:
-    needs: windows-preview
-    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.3' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: ClipCatch-Preview-2.3.0-test.3
-          path: preview-dist
-      - name: Publish only immutable Preview prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(cat preview-dist/SOURCE-COMMIT.txt | tr -d '\r\n')" = "$GITHUB_SHA"
-          (cd preview-dist && sha256sum -c SHA256SUMS)
-          gh release create preview-v2.3.0-test.3 --target "$GITHUB_SHA" --title "ClipCatch Preview V2 · 2.3.0-test.3" --prerelease --latest=false --notes-file docs/test-builds/2.3.0-test.3.md preview-dist/ClipCatch-Preview-V2.exe preview-dist/SHA256SUMS preview-dist/SOURCE-COMMIT.txt
- .
+          go test -count=1 -timeout=4m -v -run '^TestCutoutPreviewBrowser$' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
       - uses: actions/upload-artifact@v4
