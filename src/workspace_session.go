@@ -141,7 +141,7 @@ func (a *App) closeIdleWorkspace(serial uint64) {
 	a.expireStartupUpdateLocked()
 	// The browser confirmed closure of its open local cutout editor. Do not
 	// leave a separate Python editor process running after the last tab closes.
-	if isPreviewBuild() && !a.hasWorkspaceLocked(time.Now()) && cutoutPreview.active.Load(){cutoutPreview.stop()}
+	if isPreviewBuild() && !a.hasWorkspaceLocked(time.Now()) && cutoutPreview.active.Load() && cutoutPreview.opMu.TryLock(){cutoutPreview.stop();cutoutPreview.opMu.Unlock()}
 	// Do not interrupt active downloads, uploads, processing, tool preparation,
 	// installation or rollback. Recheck locally only while such work is pending.
 	if a.hasWorkspaceLocked(time.Now()) || a.updateResumeVersion != "" || a.pendingTasksLocked() > 0 ||

@@ -236,7 +236,7 @@ func (a *App) routes() {
 			html = strings.Replace(html, "<script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script>", "<script src=\"/inline-download-ui.js\"></script><script src=\"/segment-enhancement.js\"></script><script src=\"/lifecycle.js\"></script><script src=\"/startup-update.js\"></script>", 1)
 		}
 		if isCutoutPreview() {
-			html = strings.Replace(html, "</head>", "<script>window.__CLIPCATCH_CUTOUT_PREVIEW__=true;</script></head>", 1)
+			html = strings.Replace(html, "</head>", "<script>window.__CLIPCATCH_CUTOUT_PREVIEW__=true;</script><script src=\"/cutout-workspace.js\"></script></head>", 1)
 		}
 		_, _ = w.Write([]byte(html))
 	})
@@ -401,7 +401,6 @@ func (a *App) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isCutoutPreview() {
-		w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; frame-src http://127.0.0.1:*")
 		if strings.HasPrefix(r.URL.Path, "/bridge/") || strings.HasPrefix(r.URL.Path, "/api/bridge/") {
 			http.NotFound(w,r); return
 		}

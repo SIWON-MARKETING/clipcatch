@@ -1,13 +1,13 @@
 name: ClipCatch Preview V2 cutout update
 on:
   push:
-    branches: ['test/clipcatch-preview-2.3.0-test.2']
+    branches: ['test/clipcatch-preview-2.3.0-test.3']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows-preview:
-    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.2'
+    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.3'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -26,6 +26,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check web/cutout-workspace.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check web/workspace-tabs.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check web/startup-update.js
@@ -40,26 +42,26 @@ jobs:
           $env:CGO_ENABLED='0'
           $env:GOOS='windows'
           $env:GOARCH='amd64'
-          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=preview -X main.appVersion=2.3.0-test.2' -o ../preview-dist/ClipCatch-Preview-V2.exe .
+          go build -trimpath -ldflags '-s -w -H windowsgui -X main.appChannel=preview -X main.appVersion=2.3.0-test.3' -o ../preview-dist/ClipCatch-Preview-V2.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = (Resolve-Path ../preview-dist/ClipCatch-Preview-V2.exe).Path
           $info = (Join-Path (Resolve-Path ../preview-dist).Path 'build-info.json')
           $p = Start-Process -FilePath $exe -ArgumentList @('--build-info', ('"' + $info + '"')) -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit 1 }
           $id = Get-Content $info -Raw | ConvertFrom-Json
-          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.3.0-test.2') { throw 'Wrong executable identity' }
+          if ($id.app -ne 'clipcatch-preview-v2' -or $id.channel -ne 'preview' -or $id.version -ne '2.3.0-test.3') { throw 'Wrong executable identity' }
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           "$sha  ClipCatch-Preview-V2.exe" | Set-Content -Encoding ascii ../preview-dist/SHA256SUMS
           git rev-parse HEAD | Set-Content -Encoding ascii ../preview-dist/SOURCE-COMMIT.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ClipCatch-Preview-2.3.0-test.2
+          name: ClipCatch-Preview-2.3.0-test.3
           path: preview-dist/
           retention-days: 30
           if-no-files-found: error
   prerelease:
     needs: windows-preview
-    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.2' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/test/clipcatch-preview-2.3.0-test.3' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -69,7 +71,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: ClipCatch-Preview-2.3.0-test.2
+          name: ClipCatch-Preview-2.3.0-test.3
           path: preview-dist
       - name: Publish only immutable Preview prerelease
         env:
@@ -78,4 +80,4 @@ jobs:
           set -euo pipefail
           test "$(cat preview-dist/SOURCE-COMMIT.txt | tr -d '\r\n')" = "$GITHUB_SHA"
           (cd preview-dist && sha256sum -c SHA256SUMS)
-          gh release create preview-v2.3.0-test.2 --target "$GITHUB_SHA" --title "ClipCatch Preview V2 · 2.3.0-test.2" --prerelease --latest=false --notes-file docs/test-builds/2.3.0-test.2.md preview-dist/ClipCatch-Preview-V2.exe preview-dist/SHA256SUMS preview-dist/SOURCE-COMMIT.txt
+          gh release create preview-v2.3.0-test.3 --target "$GITHUB_SHA" --title "ClipCatch Preview V2 · 2.3.0-test.3" --prerelease --latest=false --notes-file docs/test-builds/2.3.0-test.3.md preview-dist/ClipCatch-Preview-V2.exe preview-dist/SHA256SUMS preview-dist/SOURCE-COMMIT.txt
