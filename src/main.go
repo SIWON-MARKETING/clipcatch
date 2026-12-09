@@ -190,8 +190,13 @@ func newApp(dataDir, saveDir string) *App {
 		AppUpdate:       UpdateInfo{Status: "checking", Detail: "업데이트 확인 중"},
 	}
 	a.workspaceClients = make(map[string]workspaceClient)
-	a.loadRequiredUpdate()
-	a.loadActivityUpdateCache()
+	if isCutoutPreview() {
+		a.state.AppUpdate = UpdateInfo{Status: "current", Detail: "누끼 테스트판 · 자동 업데이트 비활성화"}
+		a.state.DistributionURL = ""
+	} else {
+		a.loadRequiredUpdate()
+		a.loadActivityUpdateCache()
+	}
 	if appChannel == "stable" {
 		a.loadDeferredAppUpdate()
 	}
@@ -200,7 +205,7 @@ func newApp(dataDir, saveDir string) *App {
 	a.initBrowserBridge()
 	// Existing unpacked extension: refresh bundled files in place after an app update.
 	// Chrome/Edge still requires an explicit Reload or restart to activate new JS.
-	if _, err := os.Stat(filepath.Join(a.dataDir, "browser-extension", "manifest.json")); err == nil {
+	if _, err := os.Stat(filepath.Join(a.dataDir, "browser-extension", "manifest.json")); !isCutoutPreview() && err == nil {
 		if _, err := a.installBrowserExtension(); err != nil {
 			log.Println("Could not refresh existing ClipCatch extension:", err)
 		}
@@ -233,6 +238,9 @@ func (a *App) routes() {
 		html := strings.ReplaceAll(strings.Replace(string(b), "</body>", "<script src=\"/premiere.js\"></script><script src=\"/quality.js\"></script><script src=\"/workspace-tabs.js\"></script><script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script></body>", 1), "__APP_VERSION__", appVersion)
 		if !isTrialBuild() {
 			html = strings.Replace(html, "<script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script>", "<script src=\"/inline-download-ui.js\"></script><script src=\"/segment-enhancement.js\"></script><script src=\"/lifecycle.js\"></script><script src=\"/startup-update.js\"></script>", 1)
+		}
+		if isCutoutPreview() {
+			html = strings.Replace(html, "</head>", "<script>window.__CLIPCATCH_CUTOUT_PREVIEW__=true;</script></head>", 1)
 		}
 		_, _ = w.Write([]byte(html))
 	})
@@ -315,7 +323,8 @@ func (a *App) routes() {
 	a.folderRoutes(mux)
 	mux.HandleFunc("POST /api/stop", a.stopHandler)
 	a.workspaceRoutes(mux)
-	a.browserRoutes(mux)
+	if !isCutoutPreview() { a.browserRoutes(mux) }
+	a.cutoutPreviewRoutes(mux)
 	mux.HandleFunc("GET /browser-link.js", func(w http.ResponseWriter, r *http.Request) {
 		b, err := pages.ReadFile("web/browser-link.js")
 		if err != nil {
@@ -394,6 +403,12 @@ func (a *App) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasPrefix(host, "127.0.0.1:") && !strings.HasPrefix(host, "localhost:") {
 		http.Error(w, "Local access only", http.StatusForbidden)
 		return
+	}
+	if isCutoutPreview() {
+		w.Header().Set("Content-Security-Policy", w.Header().Get("Content-Security-Policy")+"; frame-src http://127.0.0.1:*")
+		if strings.HasPrefix(r.URL.Path, "/bridge/") || strings.HasPrefix(r.URL.Path, "/api/bridge/") {
+			http.NotFound(w,r); return
+		}
 	}
 	if a.serveBridgeV1(w, r) || a.serveBrowserBridge(w, r) {
 		return
@@ -1637,14 +1652,14 @@ func main() {
 		showInstallError(err.Error())
 		return
 	}
-	if len(os.Args) == 4 && os.Args[1] == "--clipcatch-apply-update" {
+	if !isCutoutPreview() && len(os.Args) == 4 && os.Args[1] == "--clipcatch-apply-update" {
 		applyClipCatchUpdate(os.Args[2:])
 		return
 	}
-	if runtime.GOOS == "windows" && updateLaunchGate() {
+	if !isCutoutPreview() && runtime.GOOS == "windows" && updateLaunchGate() {
 		return
 	}
-	if installAndRelaunch() {
+	if !isCutoutPreview() && installAndRelaunch() {
 		return
 	}
 	configBase, err := os.UserConfigDir()
@@ -1707,9 +1722,10 @@ func main() {
 	a := newApp(dataDir, savedir)
 	a.requireStartupCheck = a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
+	if isCutoutPreview() { defer cutoutPreview.stop() }
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
-    go a.watchAppUpdates()
+	if !isCutoutPreview() { go a.watchAppUpdates() }
 	go a.worker()
 	addr := "http://" + listener.Addr().String() + "/"
 	log.Println("Web UI running", addr)

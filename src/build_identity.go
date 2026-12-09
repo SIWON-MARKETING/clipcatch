@@ -27,6 +27,7 @@ func currentBuildIdentity() buildIdentity {
 	return buildIdentity{runtimeAppID(), appChannel, appVersion, stableShareURL}
 }
 func validateBuildIdentity(b buildIdentity) error {
+	if b.Channel == cutoutPreviewChannel && b.App == "clipcatch-cutout-preview" && b.Version == cutoutPreviewVersion { return nil }
 	if b.Channel == "stable" && b.App == "clipcatch" {
 		_, e := parseSemver(b.Version)
 		return e
@@ -75,6 +76,7 @@ func verifyInstallerIdentity(path, version string) error {
 	return nil
 }
 func buildLabel() string {
+	if isCutoutPreview() { return "누끼 Preview 테스트판" }
 	if isTrialBuild() {
 		return "TEST2 \ud14c\uc2a4\ud2b8\ud310"
 	}

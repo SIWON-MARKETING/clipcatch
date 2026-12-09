@@ -10,18 +10,21 @@ var appChannel = "stable"
 
 func isTrialBuild() bool { return appChannel == "test" }
 func runtimeAppID() string {
+	if isCutoutPreview() { return "clipcatch-cutout-preview" }
 	if isTrialBuild() {
 		return "clipcatch-test2"
 	}
 	return "clipcatch"
 }
 func runtimeDataName() string {
+	if isCutoutPreview() { return cutoutPreviewData }
 	if isTrialBuild() {
 		return "ClipCatch-Test2"
 	}
 	return appName
 }
 func runtimePort() string {
+	if isCutoutPreview() { return cutoutPreviewPort }
 	if isTrialBuild() {
 		return "18766"
 	}
@@ -32,6 +35,7 @@ func runtimeSaveDir(home string) string {
 	if isTrialBuild() {
 		name, key = "ClipCatch-Test2", "CLIPCATCH_TEST2_SAVEDIR"
 	}
+	if isCutoutPreview() { name, key = cutoutPreviewData, "CLIPCATCH_CUTOUT_PREVIEW_SAVEDIR" }
 	if override := os.Getenv(key); override != "" {
 		return override
 	}

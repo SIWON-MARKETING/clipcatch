@@ -153,6 +153,7 @@ func (a *App) updateCheckHooksLocked() updateCheckHooks {
 // All user activity events and tabs share one claim. The first startup check owns the
 // initial checking state; subsequent automatic checks leave the UI untouched.
 func (a *App) beginAppUpdateCheck(automatic, initial bool) (*appUpdateCheck, string) {
+	if isCutoutPreview() { return nil, "disabled" }
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.stopping || updateInProgress(a.state.AppUpdate.Status) {

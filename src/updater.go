@@ -226,6 +226,7 @@ func (a *App) checkAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) installAppUpdateHandler(w http.ResponseWriter, r *http.Request) {
+	if isCutoutPreview() { writeError(w,403,"Preview updates are disabled"); return }
 	var request appUpdateInstallRequest
 	if !isTrialBuild() {
 		r.Body = http.MaxBytesReader(w, r.Body, 2048)

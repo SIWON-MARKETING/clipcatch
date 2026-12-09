@@ -41,11 +41,35 @@
  const oldRender=render;render=function(st){oldRender(st);if(st){const trial=st.channel==='test';identity.hidden=!trial;identity.textContent=trial?'TEST2 테스트판':'';identity.title=trial?'팀 공유는 설정의 최신 다운로드 링크를 이용해 주세요.':'';}};
 
  const tabs=el('nav');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','작업 선택');download.before(tabs);
+ const preview=window.__CLIPCATCH_CUTOUT_PREVIEW__===true;
  const entries=[['navDownload','영상 다운로드',download],['navQuality','화질 개선',quality],['navExtension','확장프로그램',extension]];
+ let startCutout=()=>{};
+ if(preview){
+  const panel=el('section');panel.id='cutoutPreviewPanel';panel.hidden=true;
+  panel.style.cssText='border:1px solid #45515f;border-radius:16px;padding:12px;background:#17212a';
+  const head=el('div');head.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 8px';
+  const status=el('span','V5 자동 누끼 준비 중');status.setAttribute('role','status');status.style.cssText='font-size:13px;color:#c5ced9;flex:1';
+  const retry=el('button','편집기 다시 연결');retry.type='button';retry.className='help-btn';retry.hidden=true;
+  const full=el('a','새 탭에서 열기');full.target='_blank';full.rel='noopener noreferrer';full.hidden=true;full.style.cssText='font-size:13px;color:#d9ff57';
+  const frame=el('iframe');frame.title='AI 누끼 V5';frame.hidden=true;frame.allow='clipboard-read; clipboard-write';frame.referrerPolicy='no-referrer';frame.style.cssText='width:100%;height:76vh;min-height:640px;border:0;background:#141923;border-radius:8px';
+  head.append(status,retry,full);panel.append(head,frame);download.after(panel);
+  entries.splice(2,1,['navCutout','AI 누끼',panel]);extension.hidden=true;
+  let pending=false,loaded=false;
+  startCutout=async(force=false)=>{
+   if(pending||(loaded&&!force))return;pending=true;retry.hidden=true;status.textContent='V5 편집기 실행 중…';
+   try{
+    const r=await fetch('/api/cutout-preview/start',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'실행 실패');
+    const target=new URL(d.url);if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||!target.searchParams.get('token'))throw Error('잘못된 로컬 편집기 주소');
+    frame.src=target.href;frame.hidden=false;full.href=target.href;full.hidden=false;loaded=true;status.textContent='V5 · 로컬 처리 · 이미지 붙여넣기 또는 파일 선택';retry.hidden=false;
+   }catch(e){loaded=false;frame.hidden=true;full.hidden=true;status.textContent='V5 실행 오류: '+e.message;retry.hidden=false;}finally{pending=false;}
+  };
+  retry.onclick=()=>startCutout(true);
+ }
  // Move the existing real panels and preserve their listeners and settings.
  download.after(quality,extension);
  let active='navDownload';const buttons=[];
- const activate=id=>{active=id;for(let i=0;i<entries.length;i++){const [key,,panel]=entries[i];panel.hidden=key!==id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',key);if(key===id&&panel.tagName==='DETAILS')panel.open=true;buttons[i].setAttribute('aria-selected',String(key===id));buttons[i].tabIndex=key===id?0:-1;}};
+ const activate=id=>{active=id;for(let i=0;i<entries.length;i++){const [key,,panel]=entries[i];panel.hidden=key!==id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',key);if(key===id&&panel.tagName==='DETAILS')panel.open=true;buttons[i].setAttribute('aria-selected',String(key===id));buttons[i].tabIndex=key===id?0:-1;}if(id==='navCutout')startCutout();};
  entries.forEach(([id,label,panel],index)=>{const b=el('button',label);b.id=id;b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-controls',panel.id);b.onclick=()=>activate(id);b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let next=e.key==='Home'?0:e.key==='End'?entries.length-1:(index+(e.key==='ArrowRight'?1:entries.length-1))%entries.length;activate(entries[next][0]);buttons[next].focus();};buttons.push(b);tabs.append(b);});
  activate(active);
 
@@ -62,5 +86,10 @@
  program.append(tools,shareText,shareFeedback,$('updateFeedback'),$('appUpdate'));body.append(program,$('redditAuthDetails'),$('helpPanel'));
  const footer=document.querySelector('.footer'),legal=footer?.querySelector('small');if(legal){legal.className='settings-note';body.append(legal);}footer?.remove();
  $('history').closest('section').after(settings);
+ if(preview){
+  identity.hidden=false;identity.textContent='누끼 Preview';identity.title='운영판과 분리된 로컬 테스트판';
+  const prev=render;render=function(st){prev(st);identity.hidden=false;identity.textContent='누끼 Preview';};
+  if(check)check.hidden=true;share.hidden=true;shareText.hidden=true;
+ }
  if(lastState)render(lastState);
 })();
