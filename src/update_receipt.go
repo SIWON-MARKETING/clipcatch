@@ -69,7 +69,7 @@ func readUpdateReceipt(dir string) *UpdateReceipt {
 }
 
 func validReceiptVersion(v string) bool {
-	if isTrialBuild() {
+	if isTrialBuild() || isPreviewBuild() {
 		_, e := parseTrialVersion(v)
 		return e == nil
 	}

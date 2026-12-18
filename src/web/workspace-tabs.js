@@ -41,11 +41,21 @@
  const oldRender=render;render=function(st){oldRender(st);if(st){const trial=st.channel==='test';identity.hidden=!trial;identity.textContent=trial?'TEST2 테스트판':'';identity.title=trial?'팀 공유는 설정의 최신 다운로드 링크를 이용해 주세요.':'';}};
 
  const tabs=el('nav');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','작업 선택');download.before(tabs);
+ const preview=window.__CLIPCATCH_CUTOUT_PREVIEW__===true;
  const entries=[['navDownload','영상 다운로드',download],['navQuality','화질 개선',quality],['navExtension','확장프로그램',extension]];
+ let startCutout=()=>{};
+ if(preview){
+  const panel=el('section');panel.id='cutoutPreviewPanel';panel.hidden=true;
+  download.after(panel);
+  entries.splice(2,1,['navCutout','배경 제거',panel]);extension.hidden=true;
+  if(typeof window.createCutoutWorkspace==='function'){
+   const cutout=window.createCutoutWorkspace(panel);startCutout=cutout.activate;
+  }else{panel.textContent='배경 제거 화면을 불러오지 못했습니다. 프로그램을 다시 실행해 주세요.';}
+ }
  // Move the existing real panels and preserve their listeners and settings.
  download.after(quality,extension);
  let active='navDownload';const buttons=[];
- const activate=id=>{active=id;for(let i=0;i<entries.length;i++){const [key,,panel]=entries[i];panel.hidden=key!==id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',key);if(key===id&&panel.tagName==='DETAILS')panel.open=true;buttons[i].setAttribute('aria-selected',String(key===id));buttons[i].tabIndex=key===id?0:-1;}};
+ const activate=id=>{active=id;for(let i=0;i<entries.length;i++){const [key,,panel]=entries[i];panel.hidden=key!==id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',key);if(key===id&&panel.tagName==='DETAILS')panel.open=true;buttons[i].setAttribute('aria-selected',String(key===id));buttons[i].tabIndex=key===id?0:-1;}if(id==='navCutout')startCutout();};
  entries.forEach(([id,label,panel],index)=>{const b=el('button',label);b.id=id;b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-controls',panel.id);b.onclick=()=>activate(id);b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let next=e.key==='Home'?0:e.key==='End'?entries.length-1:(index+(e.key==='ArrowRight'?1:entries.length-1))%entries.length;activate(entries[next][0]);buttons[next].focus();};buttons.push(b);tabs.append(b);});
  activate(active);
 
@@ -62,5 +72,10 @@
  program.append(tools,shareText,shareFeedback,$('updateFeedback'),$('appUpdate'));body.append(program,$('redditAuthDetails'),$('helpPanel'));
  const footer=document.querySelector('.footer'),legal=footer?.querySelector('small');if(legal){legal.className='settings-note';body.append(legal);}footer?.remove();
  $('history').closest('section').after(settings);
+ if(preview){
+  identity.hidden=false;identity.textContent='Preview 테스트판';identity.title='운영판과 분리된 로컬 테스트판';
+  const prev=render;render=function(st){prev(st);identity.hidden=false;identity.textContent='Preview 테스트판';};
+  if(check)check.textContent='시험판 업데이트 확인';share.hidden=true;shareText.hidden=true;
+ }
  if(lastState)render(lastState);
 })();

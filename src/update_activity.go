@@ -52,7 +52,9 @@ func (a *App) loadActivityUpdateCache() {
 	// Do not retract a newer verified release loaded from the existing cache.
 	if c.Release.Version != "" && (a.latestRelease.Version == "" || compareRuntimeVersions(c.Release.Version, a.latestRelease.Version) >= 0) {
 		c.Release.Notes = safeReleaseNotes(c.Release.Notes)
-		c.Release.ReleaseURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/tag/v" + c.Release.Version
+		prefix:="v"
+		if isPreviewBuild(){prefix=previewReleasePrefix}
+		c.Release.ReleaseURL = "https://github.com/" + clipCatchReleaseRepo + "/releases/tag/" + prefix + c.Release.Version
 		a.latestRelease = c.Release
 	}
 	a.updateCheck.nextAutomatic, a.updateCheck.nextServerCheck = c.Next, c.ServerNext
