@@ -268,7 +268,7 @@ func (a *App) retryFailedHandler(w http.ResponseWriter, r *http.Request) {
 		j.Status, j.Percent, j.Detail = "queued", 0, "실패한 영상 다시 시도 대기 중"
 		j.Speed, j.ETA, j.File = "", "", ""
 		j.AuthRequired = false
-		if j.Segment != nil { j.SegmentFallback=false; j.DownloadDir=""; j.OriginalFile=""; j.Media=nil; j.StartedAt=0; j.DurationSeconds=0 }
+		if j.Segment != nil { wrapSegmentCaption(j.Segment); j.SegmentFallback=false; j.DownloadDir=""; j.OriginalFile=""; j.Media=nil; j.StartedAt=0; j.DurationSeconds=0 }
 		j.Time = time.Now().Format("2006-01-02 15:04")
 		queued = append(queued, j.ID)
 	}

@@ -11,6 +11,7 @@ import (
     "image"
     "image/color"
     "image/png"
+    "log"
     "math"
     "net/http"
     "os"
@@ -200,6 +201,11 @@ func (a *App) segmentHandler(w http.ResponseWriter,r *http.Request) {
     // Copy job-specific data so later UI edits cannot mutate a running render.
     seg:=in.segmentSpec
     if seg.Kind=="carousel" {
+        wrapSegmentCaption(&seg)
+        if _,_,_,_,e:=segmentBodyLayout(&seg);e!=nil {
+            writeError(w,400,"본문이 길어서 카드에 다 들어가지 않아(최대 8줄). 문구를 줄이거나 글씨를 작게 해 줘.")
+            return
+        }
         if _,ok:=installedPopFont();!ok {
             writeError(w,409,"ONE Mobile POP 글꼴을 찾지 못했어. Windows에 설치한 다음 ClipCatch를 다시 실행해 줘.")
             return
@@ -417,9 +423,10 @@ func (a *App) finishSegment(id string,ctx context.Context){
     }
     if e!=nil{
         if ctx.Err() != nil || a.isJobCancelled(id) { return }
+        log.Println("Segment render failed:", id, e)
         title := "MP4 제작에 실패했어."
         if j.BridgeKey == "" {
-            title += " 작업 파일은 임시 폴더에 보관했어."
+            title += segmentRenderReason(e) + " 작업 파일은 임시 폴더에 보관했어."
         }
         a.segmentFailure(id, "CC-425", title)
         return
@@ -525,7 +532,7 @@ func (a *App) renderSegmentClip(parent context.Context,id,ff,source string,s *se
         a.setJobProcess(id,cmd)
         output,err:=cmd.CombinedOutput()
         a.clearJobProcess(id,cmd)
-        if err!=nil{return fmt.Errorf("MP4 audio/video conversion failed (%d diagnostic bytes): %w",len(output),err)}
+        if err!=nil{return fmt.Errorf("MP4 audio/video conversion failed (%s): %w",renderOutputTail(output),err)}
         return nil
     }
     copied:=false
@@ -652,7 +659,7 @@ func (a *App) renderSegmentCarouselWithEncoder(parent context.Context,id,ff,sour
     a.setJobProcess(id,cmd)
     output,err:=cmd.CombinedOutput()
     a.clearJobProcess(id,cmd)
-    if err!=nil{return "",fmt.Errorf("render failed (%d diagnostic bytes): %w",len(output),err)}
+    if err!=nil{return "",fmt.Errorf("render failed (%s): %w",renderOutputTail(output),err)}
     if err=verifySegmentMP4(parent,ff,temp,duration,true);err!=nil{return "",err}
     if fallback!=nil&&assemblySectionPage(fallback.URL) {
         actual,audio,e:=probeSegmentVideo(parent,ff,temp)

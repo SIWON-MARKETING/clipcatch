@@ -35,21 +35,55 @@ function setStatus(message,error=false){
  const box=$('ccwInlineStatus');box.hidden=false;box.textContent=message;box.dataset.error=String(error);
 }
 function approxWidth(line,size){
- return Array.from(line).reduce((n,ch)=>n+(ch===' '?0.34:ch.codePointAt(0)<128?0.55:1)*size,0);
+ return Array.from(line).reduce((n,ch)=>n+(ch===' '?0.34:ch.codePointAt(0)<128?0.55:1),0)*size;
+}
+// Keep identical to wrapSegmentCaption in segment_caption.go: the preview must
+// show the same line breaks as the finished MP4.
+function captionUnits(text){
+ return Array.from(text).reduce((n,ch)=>n+(ch===' '?34:ch!=='\t'&&ch.codePointAt(0)<128?55:100),0);
+}
+function wrapCaptionLine(line,limit){
+ const out=[];let current='',used=0;
+ const flush=()=>{if(current)out.push(current);current='';used=0;};
+ for(const word of line.split(/\s+/).filter(Boolean)){
+  const width=captionUnits(word);
+  if(current&&used+34+width<=limit){current+=' '+word;used+=34+width;continue;}
+  flush();
+  for(const ch of word){
+   const w=captionUnits(ch);
+   if(used+w>limit)flush();
+   current+=ch;used+=w;
+  }
+ }
+ flush();return out;
+}
+function balanceCaptionLine(line,limit){
+ let best=wrapCaptionLine(line,limit);
+ const longest=Math.max(100,...line.split(/\s+/).filter(Boolean).map(captionUnits).filter(w=>w<=limit));
+ for(let narrower=limit-10;narrower>=longest;narrower-=10){
+  const next=wrapCaptionLine(line,narrower);
+  if(next.length>best.length)break;
+  best=next;
+ }
+ return best;
+}
+function wrapCaption(body,size){
+ return String(body||' ').replace(/\r/g,'').split('\n').flatMap(line=>
+  approxWidth(line,size)<=1008?[line]:balanceCaptionLine(line,Math.floor(100*1008/size)-1));
 }
 // Mirror the FFmpeg caption panel's sizing logic so the on-page preview matches.
 function geometry(body){
- const lines=String(body||' ').replace(/\r/g,'').split('\n');
+ const lines=wrapCaption(body,state.advanced?state.size:40);
  let size=state.advanced?state.size:76;
  if(!state.advanced)while(size>40&&lines.some(l=>approxWidth(l,size)>1008))size-=2;
  const lineHeight=Math.round(size*1.2);
  const textHeight=Math.ceil(lines.length*size*1.2);
  const photoY=1350-(18+textHeight+58);
- return {size,photoY,bodyY:photoY+18,textHeight,lineHeight};
+ return {lines,size,photoY,bodyY:photoY+18,textHeight,lineHeight};
 }
 function updatePreview(){
  const txt=state.body.trim(),g=geometry(txt);
- label.hidden=!txt;label.textContent=txt;
+ label.hidden=!txt;label.textContent=txt?g.lines.join('\n'):'';
  const width=frame.getBoundingClientRect().width||250;
  $('ccwVideoRegion').style.height='100%';
  const mask=frame.querySelector('.ccw-preview-gradient');
@@ -57,7 +91,7 @@ function updatePreview(){
  label.style.fontFamily=displayFont;
  label.style.fontSize=(g.size*width/1080).toFixed(2)+'px';
  label.style.color=state.advanced?state.color:'#ffffff';
- label.style.textAlign='center';label.style.whiteSpace='pre-wrap';
+ label.style.textAlign='center';label.style.whiteSpace='pre';
  label.style.lineHeight='1.2';label.style.width=(1008/1080*100)+'%';
  // Bridge/video-overlay C is the relevant source for readable white captions
  // on full-frame footage; A's plain body copy has no outline.
