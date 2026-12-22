@@ -177,3 +177,20 @@ test('five preset swatches plus HSV saturation, hue and cancel/confirm picker',(
  assert.equal(win.ClipCatchTrimUI.getDraft().color,'#2187d5');
  assert.equal(create('ccwColorPopover').hidden,true);
 });
+// The same table is checked against the renderer in src/segment_caption_test.go.
+test('long caption lines wrap in the preview exactly like the finished MP4',()=>{
+ const {create,win}=fakeUI();create('ccwPart').click();
+ const type=text=>{create('ccwCopy').value=text;create('ccwCopy').dispatch('input');return win.ClipCatchTrimUI.geometry(text);};
+ for(const [text,want,size] of [
+  ['짧은 문구\n둘째 줄','짧은 문구\n둘째 줄',76],
+  ['가'.repeat(25),'가'.repeat(25),40],
+  ['가'.repeat(30),'가'.repeat(15)+'\n'+'가'.repeat(15),66],
+  ['영탁이 말하는 연애의 조건 이거 하나면 충분하다고 합니다 정말로','영탁이 말하는 연애의 조건 이거\n하나면 충분하다고 합니다 정말로',66]
+ ]){
+  assert.equal(type(text).size,size);
+  assert.equal(create('ccwPreviewText').textContent,want);
+ }
+ create('ccwFontSize').value='76';create('ccwFontSize').dispatch('input');
+ type('연애의 조건은 딱 하나라고 말한 영탁');
+ assert.equal(create('ccwPreviewText').textContent,'연애의 조건은 딱\n하나라고 말한 영탁');
+});
