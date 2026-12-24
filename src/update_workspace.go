@@ -47,7 +47,7 @@ func (a *App) readDeferredAppUpdate() string {
 		return ""
 	}
 	version := strings.TrimSpace(string(data))
-	if _, err := parseSemver(version); err != nil {
+	if !validReceiptVersion(version) {
 		return ""
 	}
 	return version
@@ -56,8 +56,8 @@ func (a *App) readDeferredAppUpdate() string {
 func (a *App) loadDeferredAppUpdate() {
 	a.startupReservation = a.readDeferredAppUpdate()
 	if receipt := readUpdateReceipt(a.dataDir); receipt != nil && receipt.Status == "rolled_back" &&
-		a.startupReservation != "" && compareSemver(receipt.Version, a.startupReservation) >= 0 &&
-		compareSemver(receipt.Version, appVersion) > 0 {
+		a.startupReservation != "" && compareRuntimeVersions(receipt.Version, a.startupReservation) >= 0 &&
+		compareRuntimeVersions(receipt.Version, appVersion) > 0 {
 		if err := a.recordAutoUpdateAttempt(receipt.Version); err != nil && !os.IsExist(err) {
 			log.Printf("Could not retain rolled-back version %s: %v", receipt.Version, err)
 		}
@@ -161,7 +161,7 @@ func (a *App) saveDeferredAppUpdateLocked() error {
 }
 
 func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
-	if appChannel != "stable" {
+	if isTrialBuild() {
 		return
 	}
 	version := a.latestRelease.Version
@@ -185,8 +185,8 @@ func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
 		return
 	}
 	drafts, _ := a.updateWorkspaceCountsLocked()
-	if !a.updateDeferred && startupReservation != "" && compareSemver(startupReservation, appVersion) > 0 &&
-		compareSemver(version, startupReservation) >= 0 && a.pendingTasksLocked() == 0 &&
+	if !a.updateDeferred && startupReservation != "" && compareRuntimeVersions(startupReservation, appVersion) > 0 &&
+		compareRuntimeVersions(version, startupReservation) >= 0 && a.pendingTasksLocked() == 0 &&
 		a.bridgeResultGraceRemainingLocked() <= 0 && drafts == 0 {
 		hooks := a.updateCheckHooksLocked()
 		now := hooks.now()
@@ -203,7 +203,7 @@ func (a *App) reserveDiscoveredAppUpdateLocked(startupReservation string) {
 		return
 	}
 	if saved := a.readDeferredAppUpdate(); saved != "" &&
-		(compareSemver(version, saved) == 0 || (startupReservation == "" && compareSemver(version, saved) < 0)) {
+		(compareRuntimeVersions(version, saved) == 0 || (startupReservation == "" && compareRuntimeVersions(version, saved) < 0)) {
 		a.updateDeferred = true
 		return
 	}

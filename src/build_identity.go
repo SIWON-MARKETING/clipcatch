@@ -24,9 +24,14 @@ type buildIdentity struct {
 }
 
 func currentBuildIdentity() buildIdentity {
-	return buildIdentity{runtimeAppID(), appChannel, appVersion, stableShareURL}
+	share:=stableShareURL
+	if isPreviewBuild() {share="https://github.com/"+clipCatchReleaseRepo+"/releases/tag/"+previewReleasePrefix+appVersion}
+	return buildIdentity{runtimeAppID(), appChannel, appVersion, share}
 }
 func validateBuildIdentity(b buildIdentity) error {
+	if b.Channel == "preview" && b.App == "clipcatch-preview-v2" {
+		_,e:=parseTrialVersion(b.Version);return e
+	}
 	if b.Channel == "stable" && b.App == "clipcatch" {
 		_, e := parseSemver(b.Version)
 		return e
@@ -75,6 +80,7 @@ func verifyInstallerIdentity(path, version string) error {
 	return nil
 }
 func buildLabel() string {
+	if isCutoutPreview() { return "누끼 Preview 테스트판" }
 	if isTrialBuild() {
 		return "TEST2 \ud14c\uc2a4\ud2b8\ud310"
 	}

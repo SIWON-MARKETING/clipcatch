@@ -25,6 +25,7 @@
  let reservationDismissed=false,awaitingInstallState=false;
  d.addEventListener('cancel',e=>e.preventDefault());
  function hasDraft(){
+  if(window.clipcatchHasOpenCutout?.())return true;
   if(($('urlInput')?.value||'').trim())return true;
   if(window.clipcatchHasUnsavedQuality?.())return true;
   if([...document.querySelectorAll('input[type=file]')].some(input=>input.files?.length))return true;
@@ -47,14 +48,14 @@
  function otherDraft(st){return Number(st?.update_drafts||0)>(hasDraft()?1:0);}
  async function requestInstall(auto=false){
   if(request||busy(lastState))return;
-  const dirty=lastState?.channel==='stable'&&hasDraft();
+  const dirty=lastState?.channel!=='test'&&hasDraft();
   if(auto&&dirty)return;
   if(dirty&&!window.confirm('입력 중인 문구·영상 구간·설정이 사라질 수 있어요. 지금 업데이트하고 다시 시작할까요?'))return;
-  const lockWorkspace=lastState?.channel==='stable'&&workspace;
+  const lockWorkspace=lastState?.channel!=='test'&&workspace;
   request=true;localError='';error.textContent='';smallError.textContent='';install.disabled=smallNow.disabled=true;
   if(lockWorkspace)workspace.inert=true;
   try{
-   if(lastState?.channel==='stable'){
+   if(lastState?.channel!=='test'){
     if(window.clipcatchWorkspaceID&&!window.clipcatchWorkspaceReady)throw Error('작업창 연결을 확인한 후 다시 시도해 줘.');
     await syncDraft(true);
    }
@@ -132,7 +133,7 @@
   title.textContent=checking&&!required?'새 버전을 확인하고 있어요.':status==='installing'?'업데이트를 적용하고 있어요.':'업데이트 후 이용해 주세요.';
   detail.textContent=checking&&!required?'사용 전에 공식 최신 버전을 확인해요.':isBusy?'진행 중인 작업은 계속됩니다.\n작업이 끝나면 업데이트할 수 있어요.':other||unknown?'다른 작업창의 편집 상태를 확인하고 있어요. 안전한 상태에서만 설치할 수 있어요.':status==='installing'?'새 버전 실행을 확인한 뒤 자동으로 열립니다.':'새 다운로드·변환·AI 작업은 업데이트 완료 후 시작할 수 있어요.\n저장한 영상과 설정은 유지돼요.';
   notes.textContent=u.notes||(checking?'변경사항을 확인하고 있어요.':'이 버전에 등록된 안내사항이 없어요. 아래 공식 배포 페이지를 확인해 주세요.');
-  const validURL=typeof u.release_url==='string'&&/^https:\/\/github\.com\/SIWON-MARKETING\/clipcatch\/releases\/tag\/(v[0-9]+\.[0-9]+\.[0-9]+|test2-v[0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+)$/.test(u.release_url);
+  const validURL=typeof u.release_url==='string'&&/^https:\/\/github\.com\/SIWON-MARKETING\/clipcatch\/releases\/tag\/(v[0-9]+\.[0-9]+\.[0-9]+|test2-v[0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+|preview-v[0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+)$/.test(u.release_url);
   link.hidden=!validURL;if(validURL)link.href=u.release_url;else link.removeAttribute('href');
   install.textContent=isBusy?'진행 중인 작업 완료 대기':status==='downloading'?'업데이트 다운로드 '+Math.round(u.percent||0)+'%':status==='installing'?'교체 및 재시작 중':'업데이트 후 다시 시작';
   bar.hidden=!inProgress;bar.value=u.percent||0;
