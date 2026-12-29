@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	appDefaultVersion = "2.3.1"
+	appDefaultVersion = "2.4.0"
 	appName           = "ClipCatch"
 	ffmpegURL         = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 	ytDlpURL          = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
@@ -234,6 +234,9 @@ func (a *App) routes() {
 		if !isTrialBuild() {
 			html = strings.Replace(html, "<script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script>", "<script src=\"/inline-download-ui.js\"></script><script src=\"/segment-enhancement.js\"></script><script src=\"/lifecycle.js\"></script><script src=\"/startup-update.js\"></script>", 1)
 		}
+		if cutoutAvailable(a.dataDir) {
+			html = strings.Replace(html, "</head>", "<script>window.__CLIPCATCH_CUTOUT__=true;</script><script src=\"/cutout-workspace.js\"></script></head>", 1)
+		}
 		_, _ = w.Write([]byte(html))
 	})
 	// Serve the app's distinctive tab icon from the executable (no extra files needed).
@@ -316,6 +319,7 @@ func (a *App) routes() {
 	mux.HandleFunc("POST /api/stop", a.stopHandler)
 	a.workspaceRoutes(mux)
 	a.browserRoutes(mux)
+	a.cutoutPreviewRoutes(mux)
 	mux.HandleFunc("GET /browser-link.js", func(w http.ResponseWriter, r *http.Request) {
 		b, err := pages.ReadFile("web/browser-link.js")
 		if err != nil {
@@ -1707,6 +1711,7 @@ func main() {
 	a := newApp(dataDir, savedir)
 	a.requireStartupCheck = a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
+	defer cutoutPreview.stop()
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
     go a.watchAppUpdates()

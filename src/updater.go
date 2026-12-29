@@ -535,6 +535,7 @@ func (a *App) downloadAndInstall(rel verifiedRelease, target string) {
 	if a.server != nil {
 		_ = a.server.Close()
 	}
+	cutoutPreview.stop() // os.Exit skips the deferred stop in main.
 	os.Exit(0) // Windows frees the running EXE; the verified new EXE handles replacement.
 }
 
