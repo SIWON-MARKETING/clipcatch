@@ -25,6 +25,7 @@
  let reservationDismissed=false,awaitingInstallState=false;
  d.addEventListener('cancel',e=>e.preventDefault());
  function hasDraft(){
+  if(window.clipcatchHasOpenCutout?.())return true;
   if(($('urlInput')?.value||'').trim())return true;
   if(window.clipcatchHasUnsavedQuality?.())return true;
   if([...document.querySelectorAll('input[type=file]')].some(input=>input.files?.length))return true;

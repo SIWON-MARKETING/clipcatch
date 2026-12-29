@@ -50,6 +50,10 @@ func (a *App) pendingTasksLocked() int {
 	if a.premiereSelecting {
 		n++
 	}
+	// A cutout engine that is only warmed up holds no work: it closes with the last window.
+	if cutoutPreview.active.Load() && !cutoutPreview.spare.Load() {
+		n++
+	}
 	return n + a.bridgeTransfers
 }
 func validWorkspaceID(s string) bool {

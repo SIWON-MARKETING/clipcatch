@@ -15,7 +15,7 @@
  connect();
  window.addEventListener('pageshow',()=>{closed=false;connect();});
  window.addEventListener('pagehide',()=>{closed=true;window.clipcatchWorkspaceReady=false;connection?.close();connection=null;});
- window.addEventListener('beforeunload',e=>{if(window.clipcatchHasUnsavedQuality?.()){e.preventDefault();e.returnValue='';}});
+ window.addEventListener('beforeunload',e=>{if(window.clipcatchHasUnsavedQuality?.()||window.clipcatchHasOpenCutout?.()){e.preventDefault();e.returnValue='';}});
  const btn=document.getElementById('quitBtn');if(!btn)return;
  btn.textContent='\ud504\ub85c\uadf8\ub7a8 \uc885\ub8cc';btn.title='\ub9c8\uc9c0\ub9c9 \ud0ed\uc744 \ub2eb\uc73c\uba74 15\ucd08 \ud6c4 \uc790\ub3d9 \uc885\ub8cc\ud569\ub2c8\ub2e4. \uc791\uc5c5 \uc911\uc774\uba74 \uc644\ub8cc\ub97c \uae30\ub2e4\ub9bd\ub2c8\ub2e4.';
  const msg=document.createElement('p');msg.id='quitStatus';msg.setAttribute('role','status');msg.style.cssText='font-size:12px;color:#ffb6bd;text-align:right';btn.closest('.navbar').after(msg);
