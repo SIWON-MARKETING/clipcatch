@@ -10,10 +10,13 @@ import (
  "os"
  "os/exec"
  "path/filepath"
+ "runtime"
+ "strconv"
  "strings"
  "syscall"
  "testing"
  "time"
+ "unsafe"
 )
 func TestUpdateWindowsExclusiveLockAndLaunchGate(t *testing.T){
  root:=t.TempDir();t.Setenv("LOCALAPPDATA",root);target:=installedExePath();os.MkdirAll(filepath.Dir(target),0700)
@@ -40,6 +43,7 @@ func TestUpdateNativeChild(t *testing.T){
   release,e:=lockUpdateTarget(os.Getenv("CLIPCATCH_UPDATE_TEST_LOCK"));status:="owned";if errors.Is(e,errUpdateBusy){status="busy"}else if e!=nil{status=e.Error()}
   os.WriteFile(os.Getenv("CLIPCATCH_UPDATE_TEST_READY"),[]byte(status),0600);if release!=nil{release()};os.Exit(0)
  }
+ if mb,_:=strconv.Atoi(os.Getenv("CLIPCATCH_UPDATE_TEST_MEMORY"));mb>0{b:=make([]byte,mb<<20);for i:=0;i<len(b);i+=4096{b[i]=1};defer runtime.KeepAlive(b)}
  listener,e:=net.Listen("tcp","127.0.0.1:0");if e!=nil{os.Exit(2)}
  server:=&http.Server{ReadHeaderTimeout:time.Second};mux:=http.NewServeMux();server.Handler=mux
  mux.HandleFunc("/api/health",func(w http.ResponseWriter,r *http.Request){json.NewEncoder(w).Encode(map[string]string{"app":runtimeAppID(),"channel":appChannel,"version":appVersion})})
@@ -50,6 +54,22 @@ func TestUpdateNativeChild(t *testing.T){
  server.Serve(listener);os.WriteFile(ready+".closed",[]byte("socket closed, process alive"),0600)
  end:=time.Now().Add(10*time.Second);for time.Now().Before(end){if _,e:=os.Stat(ready+".exit");e==nil{break};time.Sleep(10*time.Millisecond)}
  os.Exit(0)
+}
+// The old version closing for the update is not a failure. Much memory makes the ending last long enough to be caught.
+func TestUpdateWindowsClosingProcessIsNoFailure(t *testing.T){
+ c,target,_:=startUpdateNativeFixture(t,filepath.Join(t.TempDir(),"closing"),"CLIPCATCH_UPDATE_TEST_MEMORY=600")
+ h,e:=syscall.OpenProcess(0x1000|0x00100000,false,uint32(c.Process.Pid));if e!=nil{t.Fatal(e)};defer syscall.CloseHandle(h)
+ if path,running,e:=updateProcessPath(h);e!=nil||!running||!sameUpdatePath(path,target){t.Fatal("running process",path,running,e)}
+ go c.Process.Kill()
+ path:=make([]uint16,32768);denied:=false
+ for end:=time.Now().Add(10*time.Second);!denied&&time.Now().Before(end);{
+  n:=uint32(len(path));ok,_,callErr:=queryUpdateImage.Call(uintptr(h),0,uintptr(unsafe.Pointer(&path[0])),uintptr(unsafe.Pointer(&n)))
+  if ok==0{if !errors.Is(callErr,syscall.Errno(5)){t.Skip("the ending was too short to be caught: ",callErr)};denied=true}
+ }
+ if !denied{t.Fatal("process did not end")}
+ if path,running,e:=updateProcessPath(h);e!=nil||running{t.Fatal("closing process reported as a failure",path,running,e)}
+ if ps,e:=exactUpdateProcesses(target);e!=nil||len(ps)!=0{t.Fatal(ps,e)}
+ t.Log("caught Access is denied from a closing process; the update goes on")
 }
 func startUpdateNativeFixture(t *testing.T,dir string,extra ...string)(*exec.Cmd,string,string){
  t.Helper();self,_:=os.Executable();data,e:=os.ReadFile(self);if e!=nil{t.Fatal(e)};os.MkdirAll(dir,0700)

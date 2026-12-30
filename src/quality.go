@@ -327,7 +327,7 @@ func (a *App) runQualityTask(ctx context.Context, id string, j *Job) {
 	var e error
 	if task.Preview {
 		if q.Kind == "image" {
-			e = qualityPNG(ctx, a.ffmpeg, q.Path, before, q.Width*o.Scale, q.Height*o.Scale)
+			_, e = qualityReference(ctx, a.ffmpeg, q.Path, before, work, o.Scale, q.Width*o.Scale, q.Height*o.Scale)
 		} else {
 			base := o
 			base.Mode = "resize"
@@ -480,7 +480,6 @@ func qualityMessage(e error) string {
 		"quality-busy":              "진행 중인 처리를 완료하거나 취소해 주세요.",
 		"quality-not-ready":         "도구 준비 후 다시 시도해 주세요.",
 		"quality-windows":           "파일 선택·AI 설치는 Windows에서 사용해 주세요.",
-		"quality-alpha":             "투명 이미지는 AI 보정을 지원하지 않습니다. 테두리 손상을 막기 위해 처리를 중단했습니다.",
 		"quality-aspect":            "영상의 화면 비율 정보를 확인할 수 없습니다. 원본을 유지한 채 처리를 중단했습니다.",
 		"quality-image-profile":     "색상 프로파일이 있어 처리를 멈췄습니다. 색상 확인 후 sRGB 사본을 사용해 주세요.",
 		"quality-image-format":      "8비트 PNG/JPG/WebP를 선택해 주세요.",
