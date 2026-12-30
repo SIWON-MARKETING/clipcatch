@@ -156,7 +156,7 @@ func TestBatchCancelAllStopsInference(t *testing.T) {
 		t.Fatal("cancelled batch retained")
 	}
 }
-func TestBatchPartialOutputAndTransparentInputAreIsolated(t *testing.T) {
+func TestBatchPartialOutputIsIsolatedAndTransparentInputWorks(t *testing.T) {
 	a, ms := batchFixture(t, 3)
 	p := ms[1].task.Source.Path
 	f, e := os.Create(p)
@@ -198,8 +198,14 @@ func TestBatchPartialOutputAndTransparentInputAreIsolated(t *testing.T) {
 		if i == 0 && r.err != nil {
 			t.Fatal("good output discarded", r.err)
 		}
-		if i == 1 && (r.err == nil || r.err.Error() != "quality-alpha") {
-			t.Fatal("transparency not isolated", r.err)
+		if i == 1 {
+			if r.err != nil {
+				t.Fatal("transparent picture refused", r.err)
+			}
+			out, o := filepath.Join(t.TempDir(), "out.png"), m.task.Options
+			if e := renderQualityImagePrepared(context.Background(), a.ffmpeg, "", m.task.Source.Path, out, t.TempDir(), o, 8*o.Scale, 8*o.Scale, r.path); e != nil || !pngHasTransparency(out) {
+				t.Fatal("transparent result", e)
+			}
 		}
 		if i == 2 && r.err == nil {
 			t.Fatal("missing output reported success")

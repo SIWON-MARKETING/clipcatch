@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ type qualityBatchResult struct {
 	group       *qualityBatchGroup
 	fingerprint string
 	path        string
+	size        image.Point // of the picture that the AI got
 	err         error
 }
 type qualityBatchMember struct {
@@ -201,13 +203,8 @@ func (a *App) prepareQualityImageBatch(id string, task qualityTask, engine strin
 		}
 		name := fmt.Sprintf("%03d.png", index)
 		path := filepath.Join(input, name)
-		if e = qualityPNG(ctx, a.ffmpeg, q.Path, path, q.Width, q.Height); e != nil {
+		if r.size, e = qualityAIInput(ctx, a.ffmpeg, q.Path, path, q.Width, q.Height); e != nil {
 			r.err = e
-			_ = os.Remove(path)
-			continue
-		}
-		if pngHasTransparency(path) {
-			r.err = errors.New("quality-alpha")
 			_ = os.Remove(path)
 			continue
 		}
@@ -243,7 +240,7 @@ func (a *App) prepareQualityImageBatch(id string, task qualityTask, engine strin
 			if r == nil || r.err != nil || r.path == "" {
 				continue
 			}
-			if check := validQualityBatchPNG(r.path, m.task.Source); check != nil {
+			if check := validQualityBatchPNG(r.path, r.size); check != nil {
 				r.err = check
 				if e != nil {
 					r.err = e
@@ -280,14 +277,14 @@ func (a *App) prepareQualityImageBatch(id string, task qualityTask, engine strin
 	}
 	a.mu.Unlock()
 }
-func validQualityBatchPNG(path string, q qualitySource) error {
+func validQualityBatchPNG(path string, size image.Point) error {
 	f, e := os.Open(path)
 	if e != nil {
 		return errors.New("quality-validation")
 	}
 	defer f.Close()
 	c, e := png.DecodeConfig(f)
-	if e != nil || c.Width != q.Width*4 || c.Height != q.Height*4 {
+	if e != nil || c.Width != size.X*4 || c.Height != size.Y*4 {
 		return errors.New("quality-validation")
 	}
 	return nil

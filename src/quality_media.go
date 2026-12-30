@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"image/png"
 	"io"
 	"math"
@@ -166,7 +165,9 @@ func readPNG(path string) (image.Image, error) {
 	defer f.Close()
 	return png.Decode(f)
 }
-func blendQuality(base, ai, dest string, amount float64) error {
+
+// blendQuality mixes the AI result into base, starting at the point at. The transparency is that of base.
+func blendQuality(base, ai, dest string, amount float64, at image.Point) error {
 	a, e := readPNG(base)
 	if e != nil {
 		return e
@@ -175,16 +176,17 @@ func blendQuality(base, ai, dest string, amount float64) error {
 	if e != nil {
 		return e
 	}
-	if a.Bounds() != b.Bounds() {
+	part := b.Bounds().Add(at)
+	if !part.In(a.Bounds()) {
 		return errors.New("quality-validation")
 	}
-	dst := image.NewNRGBA(a.Bounds())
-	for y := a.Bounds().Min.Y; y < a.Bounds().Max.Y; y++ {
-		for x := a.Bounds().Min.X; x < a.Bounds().Max.X; x++ {
-			ac := color.NRGBAModel.Convert(a.At(x, y)).(color.NRGBA)
-			bc := color.NRGBAModel.Convert(b.At(x, y)).(color.NRGBA)
-			mix := func(v, u uint8) uint8 { return uint8(math.Round(float64(v)*(1-amount) + float64(u)*amount)) }
-			dst.SetNRGBA(x, y, color.NRGBA{R: mix(ac.R, bc.R), G: mix(ac.G, bc.G), B: mix(ac.B, bc.B), A: ac.A})
+	dst, over := plainNRGBA(a), plainNRGBA(b)
+	for y := 0; y < part.Dy(); y++ {
+		to, from := dst.Pix[dst.PixOffset(at.X, at.Y+y):], over.Pix[y*over.Stride:]
+		for i := 0; i < part.Dx()*4; i++ {
+			if i%4 != 3 {
+				to[i] = uint8(math.Round(float64(to[i])*(1-amount) + float64(from[i])*amount))
+			}
 		}
 	}
 	f, e := os.Create(dest)
@@ -223,7 +225,8 @@ func renderQualityImage(ctx context.Context, ff, engine, source, dest, work stri
 }
 func renderQualityImagePrepared(ctx context.Context, ff, engine, source, dest, work string, o qualityOptions, w, h int, prepared string) error {
 	reference := filepath.Join(work, "reference.png")
-	if e := qualityPNG(ctx, ff, source, reference, w, h); e != nil {
+	box, e := qualityReference(ctx, ff, source, reference, work, o.Scale, w, h)
+	if e != nil {
 		return e
 	}
 	if o.Mode == "resize" {
@@ -234,11 +237,8 @@ func renderQualityImagePrepared(ctx context.Context, ff, engine, source, dest, w
 		out := filepath.Join(work, "output")
 		os.MkdirAll(in, 0700)
 		os.MkdirAll(out, 0700)
-		if e := qualityPNG(ctx, ff, source, filepath.Join(in, "frame.png"), w/o.Scale, h/o.Scale); e != nil {
+		if _, e := qualityAIInput(ctx, ff, source, filepath.Join(in, "frame.png"), w/o.Scale, h/o.Scale); e != nil {
 			return e
-		}
-		if pngHasTransparency(filepath.Join(in, "frame.png")) {
-			return errors.New("quality-alpha")
 		}
 		if e := qualityAI(ctx, engine, in, out); e != nil {
 			return e
@@ -246,10 +246,10 @@ func renderQualityImagePrepared(ctx context.Context, ff, engine, source, dest, w
 		prepared = filepath.Join(out, "frame.png")
 	}
 	scaled := filepath.Join(work, "scaled.png")
-	if e := qualityPNG(ctx, ff, prepared, scaled, w, h); e != nil {
+	if e := qualityPNG(ctx, ff, prepared, scaled, box.Dx()*o.Scale, box.Dy()*o.Scale); e != nil {
 		return e
 	}
-	return blendQuality(reference, scaled, dest, o.Strength)
+	return blendQuality(reference, scaled, dest, o.Strength, box.Min.Mul(o.Scale))
 }
 func copyQualityFile(from, to string) error {
 	a, e := os.Open(from)
@@ -385,7 +385,7 @@ func renderQualityVideo(ctx context.Context, ff, engine string, q qualitySource,
 			if e = qualityPNG(ctx, ff, filepath.Join(out, name), scaled, w, h); e != nil {
 				return e
 			}
-			if e = blendQuality(reference, scaled, mixed, o.Strength); e != nil {
+			if e = blendQuality(reference, scaled, mixed, o.Strength, image.Point{}); e != nil {
 				return e
 			}
 			f, e := os.Open(mixed)
