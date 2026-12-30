@@ -29,6 +29,18 @@ func lockUpdateTarget(target string)(func(),error){
 }
 type updateProcess struct { PID uint32; Handle syscall.Handle }
 func closeUpdateProcesses(ps []updateProcess){for _,p:=range ps{syscall.CloseHandle(p.Handle)}}
+// updateProcessPath returns the program file of a process, and false once the process is over. Windows refuses
+// the path of a process that is just ending ("Access is denied"). Such a process already has its exit code and
+// runs no more code, and its file can be replaced; the short wait only keeps the order tidy.
+func updateProcessPath(h syscall.Handle)(string,bool,error){
+ path:=make([]uint16,32768);n:=uint32(len(path));ok,_,callErr:=queryUpdateImage.Call(uintptr(h),0,uintptr(unsafe.Pointer(&path[0])),uintptr(unsafe.Pointer(&n)))
+ if ok!=0{return syscall.UTF16ToString(path[:n]),true,nil}
+ if code:=uint32(0);syscall.GetExitCodeProcess(h,&code)==nil&&code!=259{ // 259: still active
+  syscall.WaitForSingleObject(h,2000);return "",false,nil
+ }
+ if state,e:=syscall.WaitForSingleObject(h,0);e==nil&&state==syscall.WAIT_OBJECT_0{return "",false,nil}
+ return "",true,callErr
+}
 func exactUpdateProcesses(target string)([]updateProcess,error){
  snapshot,e:=syscall.CreateToolhelp32Snapshot(2,0);if e!=nil{return nil,e};defer syscall.CloseHandle(snapshot)
  var entry syscall.ProcessEntry32;entry.Size=uint32(unsafe.Sizeof(entry));ps:=[]updateProcess{}
@@ -43,13 +55,11 @@ func exactUpdateProcesses(target string)([]updateProcess,error){
   // A process object may still exist after termination while another observer
   // holds a handle. A signaled object is exited, not a running image lock.
   if state,err:=syscall.WaitForSingleObject(h,0);err==nil&&state==syscall.WAIT_OBJECT_0{syscall.CloseHandle(h);continue}
-  path:=make([]uint16,32768);n:=uint32(len(path));ok,_,callErr:=queryUpdateImage.Call(uintptr(h),0,uintptr(unsafe.Pointer(&path[0])),uintptr(unsafe.Pointer(&n)))
-  if ok!=0&&sameUpdatePath(syscall.UTF16ToString(path[:n]),target){ps=append(ps,updateProcess{PID:entry.ProcessID,Handle:h})}else{
-   exitState,exitErr:=syscall.WaitForSingleObject(h,0);syscall.CloseHandle(h)
-   if exitErr==nil&&exitState==syscall.WAIT_OBJECT_0{continue}
-   if ok==0&&strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]),filepath.Base(target))&&!errors.Is(callErr,syscall.Errno(87)){
-    closeUpdateProcesses(ps);return nil,fmt.Errorf("cannot read image path for PID %d: %v",entry.ProcessID,callErr)
-   }
+  path,running,pathErr:=updateProcessPath(h)
+  if running&&pathErr==nil&&sameUpdatePath(path,target){ps=append(ps,updateProcess{PID:entry.ProcessID,Handle:h});continue}
+  syscall.CloseHandle(h)
+  if running&&pathErr!=nil&&strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]),filepath.Base(target))&&!errors.Is(pathErr,syscall.Errno(87)){
+   closeUpdateProcesses(ps);return nil,fmt.Errorf("cannot read image path for PID %d: %v",entry.ProcessID,pathErr)
   }
  }
  if e!=nil&&!errors.Is(e,syscall.ERROR_NO_MORE_FILES){closeUpdateProcesses(ps);return nil,e};return ps,nil
