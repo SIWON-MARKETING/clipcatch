@@ -54,6 +54,9 @@ func (a *App) pendingTasksLocked() int {
 	if cutoutPreview.active.Load() && !cutoutPreview.spare.Load() {
 		n++
 	}
+	if cutoutSetup.running() {
+		n++
+	}
 	return n + a.bridgeTransfers
 }
 func validWorkspaceID(s string) bool {

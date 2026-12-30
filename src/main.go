@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	appDefaultVersion = "2.4.0"
+	appDefaultVersion = "2.4.1"
 	appName           = "ClipCatch"
 	ffmpegURL         = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 	ytDlpURL          = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
@@ -234,7 +234,7 @@ func (a *App) routes() {
 		if !isTrialBuild() {
 			html = strings.Replace(html, "<script src=\"/startup-update.js\"></script><script src=\"/lifecycle.js\"></script>", "<script src=\"/inline-download-ui.js\"></script><script src=\"/segment-enhancement.js\"></script><script src=\"/lifecycle.js\"></script><script src=\"/startup-update.js\"></script>", 1)
 		}
-		if cutoutAvailable(a.dataDir) {
+		if cutoutTab(a.dataDir) {
 			html = strings.Replace(html, "</head>", "<script>window.__CLIPCATCH_CUTOUT__=true;</script><script src=\"/cutout-workspace.js\"></script></head>", 1)
 		}
 		_, _ = w.Write([]byte(html))
@@ -1712,6 +1712,7 @@ func main() {
 	a.requireStartupCheck = a.state.AppUpdate.Status == "checking"
 	defer a.stopWork()
 	defer cutoutPreview.stop()
+	defer cutoutSetup.stop()
 	a.server = &http.Server{Handler: http.HandlerFunc(a.serveHTTP), ReadHeaderTimeout: 10 * time.Second}
 	go a.bootstrap()
     go a.watchAppUpdates()

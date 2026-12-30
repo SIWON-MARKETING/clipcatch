@@ -43,7 +43,7 @@
  const tabs=el('nav');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','작업 선택');download.before(tabs);
  const entries=[['navDownload','영상 다운로드',download],['navQuality','화질 개선',quality],['navExtension','확장프로그램',extension]];
  let startCutout=()=>{};
- // Set by the server only on a PC that has the local cutout engine.
+ // Not set by the server where the cutout engine cannot run.
  if(window.__CLIPCATCH_CUTOUT__===true&&typeof window.createCutoutWorkspace==='function'){
   const panel=el('section');panel.id='cutoutPreviewPanel';panel.hidden=true;download.after(panel);
   entries.splice(2,0,['navCutout','배경 제거',panel]);startCutout=window.createCutoutWorkspace(panel).activate;

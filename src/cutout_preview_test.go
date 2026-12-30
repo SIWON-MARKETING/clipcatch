@@ -144,21 +144,21 @@ func TestCutoutPreviewBrowser(t *testing.T){
  if strings.Join(calls,",")!=want{t.Fatalf("unexpected calls %v",calls)}
 }
 
-// Only a PC with the engine, its models and the NVIDIA runtime gets the tab; the page of any other PC stays as it was.
-func TestCutoutTabOnlyWithEngine(t *testing.T){
+// A PC where the engine cannot be installed only gets the tab when it already has one.
+func TestCutoutTab(t *testing.T){
  home:=isolateCutoutHome(t);t.Setenv("CLIPCATCH_CUTOUT_FAST","")
  a:=&App{dataDir:t.TempDir()};a.routes()
  page:=func()string{w:=httptest.NewRecorder();a.mux.ServeHTTP(w,httptest.NewRequest("GET","http://127.0.0.1:8765/",nil));if w.Code!=200{t.Fatalf("page %d",w.Code)};return w.Body.String()}
  shown:=func()bool{return strings.Contains(page(),"__CLIPCATCH_CUTOUT__=true")}
- if shown(){t.Fatal("tab without an engine")}
+ if shown()!=cutoutInstallable()||cutoutReady(a.dataDir){t.Fatal("tab without an engine")}
  engine:=filepath.Join(home,"ClipCatch-Cutout","engine");writeCutoutFixture(t,engine)
- if shown(){t.Fatal("tab without models and NVIDIA runtime")}
+ if cutoutReady(a.dataDir){t.Fatal("ready without models and NVIDIA runtime")}
  for _,p:=range []string{filepath.Join(engine,"cache","v2","ben3.onnx"),filepath.Join(home,"ClipCatch-Cutout","gpu",".venv-cuda","Scripts","python.exe")}{
   if e:=os.MkdirAll(filepath.Dir(p),0700);e!=nil{t.Fatal(e)};if e:=os.WriteFile(p,[]byte("fixture"),0600);e!=nil{t.Fatal(e)}
  }
- if !shown()||!strings.Contains(page(),"/cutout-workspace.js"){t.Fatal("no tab although the engine is complete")}
+ if !cutoutReady(a.dataDir)||!shown()||!strings.Contains(page(),"/cutout-workspace.js"){t.Fatal("no tab although the engine is complete")}
  old:=appChannel;appChannel="test";defer func(){appChannel=old}()
- if cutoutAvailable(a.dataDir){t.Fatal("tab in TEST2")}
+ if cutoutTab(a.dataDir){t.Fatal("tab in TEST2")}
 }
 func TestCutoutFastRuntime(t *testing.T){
  isolateCutoutHome(t)
