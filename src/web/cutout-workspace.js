@@ -14,11 +14,15 @@ window.createCutoutWorkspace=function(panel){
  '.ccbg-setup{padding:12px;border:1px solid #475865;border-radius:8px;margin:12px 0}.ccbg-setup input[type=text]{width:100%;box-sizing:border-box;padding:9px;border:1px solid #485966;background:#0e1820;color:#edf3f7;border-radius:6px;margin:6px 0}'+
  '.ccbg-select{background:#263540;color:#edf3f7;border:1px solid #475865;border-radius:6px;padding:7px;max-width:100%}.ccbg-candidates{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.ccbg-candidate{width:115px;display:flex;flex-direction:column;gap:5px;align-items:center;padding:5px;font-size:11px}.ccbg-candidate img{width:100%;height:76px;object-fit:contain;background:#ced3d6;border-radius:4px}'+
  '.ccbg-details{border-top:1px solid #354252;padding-top:10px;margin-top:12px}.ccbg-details summary{cursor:pointer;color:#bdc8d1;font-size:13px}.ccbg-info{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#bac6d0}.ccbg-stage[hidden],#cutoutPreviewPanel [hidden]{display:none!important}'+
+ '.ccbg-noengine>:not(.ccbg-row:first-child):not(.ccbg-engine),.ccbg-noengine [data-id=close]{display:none!important}.ccbg-engine{padding:16px;border:1px solid #475865;border-radius:10px;background:#1c2933;margin:14px 0}.ccbg-engine p{white-space:pre-line}'+
+ '.ccbg-bar{height:8px;border-radius:4px;background:#0e1820;overflow:hidden;margin:12px 0}.ccbg-bar i{display:block;height:100%;width:0;background:#d9ff69;transition:width .4s}'+
  '@media(max-width:760px){.ccbg-grid{grid-template-columns:1fr}.ccbg-stage{height:280px}#cutoutPreviewPanel{padding:12px}}';
  document.head.append(css);
  panel.innerHTML=
  '<div class="ccbg-row"><h2>배경 제거</h2><span class="ccbg-space"></span><button type="button" class="ccbg-btn" data-id="close" disabled>작업 종료</button></div>'+
  '<p class="ccbg-note">사진을 넣으면 자동으로 배경을 제거합니다. 결과는 투명 PNG로 복사하거나 저장하세요.</p>'+
+ '<div class="ccbg-engine" data-id="engine" hidden><h3>배경 제거 엔진 설치</h3><p class="ccbg-note" data-id="engineText"></p><div class="ccbg-bar" data-id="engineBar" hidden><i></i></div><p class="ccbg-status" data-id="engineStatus" role="status" aria-live="polite" hidden></p>'+
+ '<div class="ccbg-row"><button class="ccbg-btn primary" type="button" data-id="engineStart">설치 시작</button><button class="ccbg-btn" type="button" data-id="engineStop" hidden>설치 멈추기</button></div></div>'+
  '<div class="ccbg-setup" data-id="setup" hidden><h3>배경 제거 엔진 연결</h3><p class="ccbg-note" data-id="setupNote">기존 모델과 Python 환경을 사용합니다.</p>'+
  '<label class="ccbg-note">기존 테스트 폴더 (.venv가 있는 폴더)<input type="text" data-id="root" placeholder="기존 ClipCatch_cutout_test 폴더 경로"></label>'+
  '<div class="ccbg-row"><button class="ccbg-btn primary" type="button" data-id="connect">연결</button><button class="ccbg-btn" type="button" data-id="install">V5 ZIP 선택</button><input type="file" data-id="zip" accept=".zip,application/zip" hidden></div><p class="ccbg-note" data-id="models"></p></div>'+
@@ -65,8 +69,48 @@ window.createCutoutWorkspace=function(panel){
   $('setupNote').textContent=d.python?(d.configured?'기존 V5 엔진을 찾았습니다. 연결하면 바로 사용할 수 있습니다.':'Python 환경은 있지만 V5 엔진 파일이 없습니다. 기존 V5 ZIP을 선택해 주세요.'):'기존 누끼 테스트 폴더(.venv 및 cache)를 연결해 주세요.';
   $('models').textContent='확인된 모델: '+(d.models?.join(', ')||'없음')+(d.missing?.length?' / 누락: '+d.missing.join(', '):'');
  }
+ // A PC without the engine shows only its installation. broken: it is installed, but does not start.
+ let engineTimer=null,rate=[],offer=null;
+ const gb=n=>(n/1e9).toFixed(1)+'GB';
+ function engineText(broken){
+  const o=offer||{},c=o.card||{};
+  return (broken?'설치된 배경 제거 엔진이 실행되지 않습니다. 다시 설치하면 고칠 수 있습니다.':'이 PC에서 배경 제거를 쓰려면 엔진을 한 번만 설치하면 됩니다.')+
+   (o.download?'\n내려받기 '+gb(o.download)+' · 필요한 디스크 공간 '+gb(o.disk)+' · 인터넷 속도에 따라 2~20분':'')+
+   (!offer?'':c.usable?'\n'+c.name+' 그래픽카드로 처리합니다. 사진 한 장에 보통 1~10초 걸립니다.'+(c.old?'\n먼저 NVIDIA 드라이버를 최신으로 업데이트해 주세요 (현재 '+c.driver+', 580 이상 필요). 업데이트 전에는 느리게 처리합니다.':''):'\n배경 제거에 쓸 수 있는 NVIDIA 그래픽카드가 없어 느리게 처리합니다. 사진 한 장에 20초~1분 정도 걸립니다.'+(o.memory&&o.memory<12e9?'\n이 PC는 메모리가 '+Math.round(o.memory/2**30)+'GB라서 더 오래 걸리거나 실패할 수 있습니다.':''))+
+   '\n설치하는 동안 다른 탭을 써도 됩니다. 사진은 이 PC 안에서만 처리합니다.';
+ }
+ function engineState(d,broken=false){
+  const s=d.setup||{},need=!ready&&(broken||!d.ready&&!d.active&&(!!d.offer||s.running));
+  offer=d.offer||offer;
+  panel.classList.toggle('ccbg-noengine',need);$('engine').hidden=!need;
+  if(!need)return false;
+  $('engineText').textContent=engineText(broken);
+  $('engineStart').hidden=!!s.running;$('engineStop').hidden=!s.running;$('engineBar').hidden=!s.running;
+  $('engineStart').textContent=broken?'다시 설치':s.error?'다시 시도':'설치 시작';
+  const n=$('engineStatus');n.hidden=!s.running&&!s.error;n.className='ccbg-status '+(s.running?'working':'err');n.textContent=s.error||'';
+  if(s.running){
+   const now=performance.now();rate=rate.filter(x=>now-x[0]<20000);rate.push([now,s.done]);
+   const speed=rate.length>3?(s.done-rate[0][1])/(now-rate[0][0])*1000:0,left=speed>1e5?(s.total-s.done)/speed:0,loading=s.done<s.total;
+   $('engineBar').firstChild.style.width=(s.total?100*s.done/s.total:0)+'%';
+   n.textContent=(loading||s.step!=='내려받는 중'?s.step||'설치 준비':'내려받은 파일을 푸는 중')+(s.total&&loading&&s.done?' · '+gb(s.done)+' / '+gb(s.total)+(left?' · 약 '+(left<90?Math.ceil(left/10)*10+'초':Math.round(left/60)+'분')+' 남음':''):'');
+   if(!engineTimer)engineTimer=setInterval(watchEngine,1000);
+  }
+  return true;
+ }
+ async function watchEngine(){
+  let d;try{d=await request('status')}catch(_){return}
+  if(!d.setup?.running){clearInterval(engineTimer);engineTimer=null;rate=[]}
+  if(!engineState(d)&&d.ready){message('설치했습니다. 엔진을 처음 시작하는 중입니다.','working');warmUp('설치가 끝났습니다. 사진을 넣으면 자동으로 처리합니다.')}
+ }
+ $('engineStart').onclick=async()=>{
+  $('engineStart').disabled=true;
+  try{await request('setup',{});rate=[];await watchEngine()}
+  catch(e){const n=$('engineStatus');n.hidden=false;n.className='ccbg-status err';n.textContent=e.message}
+  finally{$('engineStart').disabled=false}
+ };
+ $('engineStop').onclick=async()=>{try{await request('setup-stop',{});await watchEngine()}catch(_){}};
  async function inspect(announce=false){
-  try{const d=await request('status');setupState(d);if(announce&&!ready&&!busy)message(d.configured&&d.primary?'준비 완료 · 이미지를 넣으면 자동으로 처리합니다.':'기존 엔진 연결이 필요합니다. 위의 연결 설정을 확인하세요.');return d}catch(e){if(announce)message(e.message,'err');return null}
+  try{const d=await request('status');if(engineState(d))return d;setupState(d);if(announce&&!ready&&!busy)message(d.configured&&d.primary?'준비 완료 · 이미지를 넣으면 자동으로 처리합니다.':'기존 엔진 연결이 필요합니다. 위의 연결 설정을 확인하세요.');return d}catch(e){if(announce)message(e.message,'err');return null}
  }
  async function connect(warm=false){
   const d=await request('start',{root:$('setup').hidden?'':$('root').value.trim(),warm});
@@ -74,10 +118,12 @@ window.createCutoutWorkspace=function(panel){
   ready=true;gpu=d.gpu===true;$('setup').hidden=true;
  }
  // Loading the models takes several seconds, so it starts while the user is still choosing a photo.
- function warmUp(){
+ function warmUp(installed=''){
   if(warming||busy||ready)return;
-  warming=(async()=>{const d=await inspect(true);if(d?.configured&&d.primary&&!d.active&&!ready)await connect(true)})().catch(()=>{}).finally(()=>{warming=null;controls()});
+  warming=(async()=>{const d=await inspect(!installed);if(d?.ready&&!d.active&&!ready)await connect(true);if(installed)message(installed)})().catch(failed).finally(()=>{warming=null;controls()});
  }
+ // The engine is there but does not start, e.g. because an antivirus program removed a file: offer to install it again.
+ async function failed(e){if(e?.status===503)try{engineState(await request('status',undefined,false,'?offer=1'),true)}catch(_){}}
  function setImage(id,src){const n=$(id);if(src){n.src=src;n.hidden=false}else{n.removeAttribute('src');n.hidden=true}$(id==='orig'?'origEmpty':'resultEmpty').hidden=!!src}
  function setMode(v){
   mode=v;
@@ -110,7 +156,7 @@ window.createCutoutWorkspace=function(panel){
   message(label,'working');
   progressTimer=setInterval(async()=>{try{const d=await request('status');if(busy)message((d.busy&&d.stage?d.stage:label)+' · '+((performance.now()-start)/1000).toFixed(1)+'초','working')}catch(_){}},1000);
   try{const d=await task();message((d?.label||'완료')+' · '+((performance.now()-start)/1000).toFixed(1)+'초'+(d?.seconds?' / AI '+d.seconds.toFixed(2)+'초'+(gpu?' · 그래픽카드 사용':''):''));return d}
-  catch(e){message(plainError(e.message),'err');if(e.status===502||e.status===503||e.status===404||(e.status===409&&e.message.includes('다시 연결'))){ready=false;await inspect(false);$('setup').hidden=false}return null}
+  catch(e){message(plainError(e.message),'err');if(e.status===502||e.status===503||e.status===404||(e.status===409&&e.message.includes('다시 연결'))){ready=false;const d=await inspect(false);if(e.status===503)await failed(e);else if(d?.ready)$('setup').hidden=false}return null}
   finally{clearInterval(progressTimer);progressTimer=null;busy=false;controls()}
  }
  function showShrunk(d){
@@ -178,6 +224,6 @@ window.createCutoutWorkspace=function(panel){
   // Initiate clipboard write directly from the trusted button click.
   busy=true;controls();message('투명 PNG 복사 중','working');try{await navigator.clipboard.write([new ClipboardItem({'image/png':request('png')})]);dirty=false;message('투명 PNG 복사 완료')}catch(e){message('클립보드 복사 실패: '+e.message+' · PNG 저장을 사용하세요.','err')}finally{busy=false;controls()}
  };
- controls();return {activate:warmUp};
+ controls();return {activate:()=>warmUp()};
 };
 })();

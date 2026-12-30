@@ -17,12 +17,13 @@ import (
 )
 // cutoutHome is the fixed place of the engine on a PC that has it: engine\ (V5) and gpu\ (NVIDIA runtime).
 func cutoutHome() string {home,e:=os.UserHomeDir();if e!=nil{return ""};return filepath.Join(home,"ClipCatch-Cutout")}
-// cutoutAvailable tells whether this PC has everything the cutout tab needs. Other PCs do not get the tab.
-func cutoutAvailable(dataDir string) bool {
- if isTrialBuild() {return false}
- if _,_,ok:=cutoutFastRuntime();!ok {return false}
+// cutoutReady tells whether this PC has an engine: one that ClipCatch installed, or a folder set up by hand.
+func cutoutReady(dataDir string) bool {
+ if _,_,_,ok:=cutoutInstalled();!ok {if _,_,ok:=cutoutFastRuntime();!ok {return false}}
  return hasCutoutPrimary(resolveCutoutRoot(dataDir,""))
 }
+// cutoutTab: without an engine the tab offers to install it, where that is possible.
+func cutoutTab(dataDir string) bool {return !isTrialBuild()&&(cutoutInstallable()||cutoutReady(dataDir))}
 var previewTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 func validCutoutPreviewURL(raw string) bool {
  u, err := url.Parse(raw)
@@ -50,7 +51,7 @@ var cutoutMirrorFloor string
 //go:embed cutout_large.py
 var cutoutLargePhotos string
 func cutoutFastProgram() string {return strings.Join([]string{cutoutLargePhotos,cutoutFasterSteps,cutoutStraightEdges,cutoutMirrorFloor,cutoutPaleParts,cutoutSecondOpinion,cutoutFastLauncher},"\n")}
-// cutoutFastRuntime returns the NVIDIA runtime: its Python and the half-precision model folder. It comes
+// cutoutFastRuntime returns the NVIDIA runtime of a folder set up by hand: its Python and the half-precision model folder. It comes
 // only from the environment or the fixed engine folder, never from a request.
 func cutoutFastRuntime() (python, models string, ok bool) {
  dir:=strings.Trim(strings.TrimSpace(os.Getenv("CLIPCATCH_CUTOUT_FAST")),"\"")
@@ -65,6 +66,11 @@ func (s *cutoutPreviewSession) start(root string) (string, error) {
  if s.cmd != nil && s.url != "" { return s.url, nil }
  if e:=verifyCutoutSources(root);e!=nil{return "",e}
  if !hasCutoutPrimary(root){return "",errors.New("BEN3 또는 BiRefNet 모델이 없습니다. 기존 테스트 폴더의 cache를 확인해 주세요.")}
+ if python,models,gpu,ok:=cutoutInstalled();ok {
+  if gpu {if target,e:=s.launch(cutoutFastCommand(python,root,"--half-models",models));e==nil {s.gpu.Store(true);return target,nil}}
+  s.gpu.Store(false)
+  return s.launch(cutoutFastCommand(python,root,"--cpu"))
+ }
  // Executable paths are fixed names inside the verified engine root, never request text.
  py, okPy := cutoutPath(root, ".venv/Scripts/python.exe")
  launch, okLaunch := cutoutPath(root, "launch_v5.py")
@@ -75,14 +81,20 @@ func (s *cutoutPreviewSession) start(root string) (string, error) {
   if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() { return "", missing }
  }
  if fastPy,models,ok:=cutoutFastRuntime();ok {
-  cmd:=hiddenCommand(fastPy,"-I","-X","utf8","-B","-u","-","--engine-root",root,"--half-models",models,"--parent",strconv.Itoa(os.Getpid()));cmd.Dir=root
-  cmd.Stdin=strings.NewReader(cutoutFastProgram())
   // Any GPU start failure falls through to the unchanged CPU engine.
-  if target,e:=s.launch(cmd);e==nil {s.gpu.Store(true);return target,nil}
+  if target,e:=s.launch(cutoutFastCommand(fastPy,root,"--half-models",models));e==nil {s.gpu.Store(true);return target,nil}
  }
  cmd := hiddenCommand(py, "-I", "-X", "utf8", "-B", "-u", launch, "--no-browser"); cmd.Dir = root
  s.gpu.Store(false)
  return s.launch(cmd)
+}
+func cutoutFastArgs(root string,mode ...string) []string {
+ return append([]string{"-I","-X","utf8","-B","-u","-","--engine-root",root,"--parent",strconv.Itoa(os.Getpid())},mode...)
+}
+func cutoutFastCommand(python,root string,mode ...string) *exec.Cmd {
+ cmd:=hiddenCommand(python,cutoutFastArgs(root,mode...)...);cmd.Dir=root
+ cmd.Stdin=strings.NewReader(cutoutFastProgram())
+ return cmd
 }
 // launch starts one engine process and waits for its local address. The caller holds s.mu.
 func (s *cutoutPreviewSession) launch(cmd *exec.Cmd) (string, error) {
@@ -119,7 +131,8 @@ func (s *cutoutPreviewSession) stop() {
 }
 func validCutoutRoot(root string) bool {
  if !filepath.IsAbs(root) {return false}
- for _,rel:=range []string{".venv/Scripts/python.exe","launch_v5.py","v5_engine/cutout_v3.py","v5_engine/cutout_v3_support.py","v5_engine/cutout_v4.py","v5_engine/v5_auto.py","v5_engine/v5_policy.py","v5_engine/cutout_v5.html"}{
+ if _,_,_,ok:=cutoutInstalled();!ok&&!cutoutRootFile(root,".venv/Scripts/python.exe") {return false}
+ for _,rel:=range []string{"launch_v5.py","v5_engine/cutout_v3.py","v5_engine/cutout_v3_support.py","v5_engine/cutout_v4.py","v5_engine/v5_auto.py","v5_engine/v5_policy.py","v5_engine/cutout_v5.html"}{
   p,ok:=cutoutPath(root,rel);if !ok{return false}
   st,e:=os.Stat(p);if e!=nil||!st.Mode().IsRegular(){return false}
  }

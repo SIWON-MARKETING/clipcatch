@@ -142,7 +142,8 @@ func (a *App)cutoutPreviewRoutes(mux *http.ServeMux){
   if !cutoutLocalRequest(w,r){return}
   root:=resolveCutoutRoot(a.dataDir,"");base:=root;if base==""{base=resolveCutoutBase(a.dataDir,"")}
   found,missing:=cutoutModelState(base)
-  writeJSON(w,200,map[string]any{"configured":root!="","python":base!="","root":base,"models":found,"missing":missing,"primary":hasCutoutPrimary(base),"active":cutoutPreview.active.Load(),"busy":cutoutPreview.busy.Load(),"stage":cutoutPreview.getStage()})
+  ready:=cutoutReady(a.dataDir);var offer map[string]any;if (!ready||r.URL.Query().Get("offer")=="1")&&cutoutInstallable(){offer=cutoutOffer()}
+  writeJSON(w,200,map[string]any{"ready":ready,"offer":offer,"setup":cutoutSetup.state(),"configured":root!="","python":base!="","root":base,"models":found,"missing":missing,"primary":hasCutoutPrimary(base),"active":cutoutPreview.active.Load(),"busy":cutoutPreview.busy.Load(),"stage":cutoutPreview.getStage()})
  })
  mux.HandleFunc("POST /api/cutout-preview/install",func(w http.ResponseWriter,r *http.Request){
   if !cutoutLocalRequest(w,r){return}
@@ -165,6 +166,7 @@ func (a *App)cutoutPreviewRoutes(mux *http.ServeMux){
    if cutoutPreview.target(owner)!=""{writeJSON(w,200,map[string]bool{"ready":true,"gpu":cutoutPreview.gpu.Load()});return}
    writeError(w,409,"다른 작업창에서 배경 제거가 열려 있습니다. 해당 작업창을 닫아 주세요.");return
   }
+  if cutoutSetup.running(){writeError(w,409,"배경 제거 엔진을 설치하는 중입니다.");return}
   root:=resolveCutoutRoot(a.dataDir,in.Root)
   if root==""{
    root=resolveCutoutBase(a.dataDir,in.Root)
@@ -190,5 +192,6 @@ func (a *App)cutoutPreviewRoutes(mux *http.ServeMux){
  for _,op:=range []string{"upload","auto","smart_edit","smart_next","choose","undo","brush","refine"}{
   op:=op;mux.HandleFunc("POST /api/cutout-preview/"+op,func(w http.ResponseWriter,r *http.Request){cutoutPreview.proxy(w,r,op)})
  }
+ a.cutoutSetupRoutes(mux)
  mux.HandleFunc("GET /api/cutout-preview/png",func(w http.ResponseWriter,r *http.Request){cutoutPreview.proxy(w,r,"png")})
 }

@@ -1,9 +1,9 @@
-"""NVIDIA GPU launcher for the unchanged V5 cutout engine (local test builds only).
+"""Launcher for the unchanged V5 cutout engine: on an NVIDIA graphics card, or with --cpu on the processor.
 
 ClipCatch embeds this file and feeds it to the GPU Python runtime on stdin. The V5
 sources and models are never modified: only onnxruntime.InferenceSession is replaced
-inside this process, so every model stays loaded and runs on the graphics card.
-Exit code 3 means "no usable NVIDIA GPU"; ClipCatch then starts the normal CPU engine.
+inside this process. On the graphics card every model stays loaded.
+Exit code 3 means "no usable NVIDIA GPU"; ClipCatch then starts the engine on the processor.
 """
 import argparse, os, sys, threading, time
 from pathlib import Path
@@ -132,6 +132,18 @@ class Shared:
                 return cpu.run(outputs, feeds)
 
 
+def on_processor(ort):
+    """The engine's own sessions, but on every real core: it asks for four threads only."""
+    real = ort.InferenceSession
+
+    def create(path, sess_options=None, **kw):
+        if sess_options is not None:
+            sess_options.intra_op_num_threads = 0  # onnxruntime then takes one thread for each real core.
+        return real(path, sess_options=sess_options, **kw)
+
+    return create
+
+
 def check_models(root):
     """The engine's own file check, done while the first photo is still being chosen. It remembers the result."""
     import cutout_v3 as v3
@@ -159,7 +171,9 @@ def close_with(parent):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--engine-root', required=True)
-    ap.add_argument('--half-models', required=True)
+    ap.add_argument('--half-models', default='')
+    ap.add_argument('--cpu', action='store_true')
+    ap.add_argument('--check', action='store_true')
     ap.add_argument('--parent', type=int)
     a = ap.parse_args()
     if a.parent:
@@ -168,14 +182,18 @@ def main():
     try:
         import numpy as np
         import onnxruntime as ort
-        ort.preload_dlls()
         ort.set_default_logger_severity(3)
-        sessions = Sessions(ort, np, Path(a.half_models).resolve())
-        sessions.gpu(root / MODELS['dec'], 'dec')  # Smallest model: fails fast without a usable GPU.
+        if not a.cpu:
+            ort.preload_dlls()
+            sessions = Sessions(ort, np, Path(a.half_models).resolve())
+            sessions.gpu(root / MODELS['dec'], 'dec')  # Smallest model: fails fast without a usable GPU.
+            if a.check:  # End of the installation: the very first run takes much longer than any later one.
+                sessions.warm(root)
+                return 0
     except Exception as e:
-        print(f'GPU engine unavailable: {e}', flush=True)
+        print(f'Engine unavailable: {e}', flush=True)
         return NO_GPU
-    ort.InferenceSession = sessions.get
+    ort.InferenceSession = on_processor(ort) if a.cpu else sessions.get
     sys.path.insert(0, str(root))
     import launch_v5
     # From the other cutout_*.py files, which ClipCatch sends in front of this file.
@@ -186,7 +204,8 @@ def main():
         except Exception as e:
             print(f'{install} unavailable: {e}', flush=True)
     sys.argv = [str(root / 'launch_v5.py'), '--no-browser']
-    threading.Thread(target=sessions.warm, args=(root,), daemon=True).start()
+    if not a.cpu:
+        threading.Thread(target=sessions.warm, args=(root,), daemon=True).start()
     threading.Thread(target=check_models, args=(root,), daemon=True).start()
     return launch_v5.main()
 
